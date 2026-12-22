@@ -1,6 +1,6 @@
 {
   "name": "tunnel",
-  "id": "com.example.tunnel",
+  "id": "net.evofast.tunnel",
   "version": "1.0.0",
   "build": 1,
   "dependencies": {

@@ -1,6 +1,23 @@
 # Evofast Tunnel: wiki index
 
-Katalog dokumentasi Evofast Tunnel. Wiki ini dilayola agent sesuai `AGENTS.md` (pola LLM-wiki: raw sources + wiki + schema).
+Katalog dokumentasi Evofast Tunnel. Wiki ini dilayani agent sesuai `AGENTS.md` (pola LLM-wiki: raw sources + wiki + schema).
+
+## Status M0 (Windows-feasible)
+
+Semua tahap M0 yang bisa dibuktikan di Windows selesai. M0.8 (macOS/Linux) deferred.
+
+| Tahap | Status | Bukti |
+|---|---|---|
+| M0.0 git init + baseline | selesai | `4b6b6db` |
+| M0.1 NSH mixed scaffold | selesai | `635a6c7`, `nsh check` + `nsh test` lolos |
+| M0.2 cloudflared bundled + quick tunnel | selesai | `1405dee`, quick tunnel aktual PASS |
+| M0.3 native tray + fallback | selesai | `d789bbb` |
+| M0.4 process supervision | selesai | `4ccc4d2`, crash containment test lolos |
+| M0.5 target identity + isolation | selesai | `c9286e6`, port-owner guard test lolos |
+| M0.6 keychain secret storage | selesai | `b261758`, Credential Manager test lolos |
+| M0.7 MCP stdio bridge | selesai | `abab919`, pipe forwarding test lolos |
+| M0.8 cross-platform (macOS/Linux) | deferred | butuh mesin/CI target |
+| M0.9 performance baseline | selesai | `da59b8e`, bridge 4.4 MB idle, cloudflared 38.6 MB idle |
 
 ## Raw sources (spec: source of truth)
 
