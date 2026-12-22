@@ -5,6 +5,7 @@
 use nsh_base::theme;
 use nsh_core::prelude::*;
 
+pub mod secrets;
 pub mod supervisor;
 pub mod target;
 
