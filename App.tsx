@@ -1,9 +1,23 @@
 import { mount, signal, Text, View } from "nsh";
-import { Window } from "nsh/desktop";
+import { Tray, Window } from "nsh/desktop";
 import { Badge, Counter, Format } from "tunnel-native";
+import trayIcon from "./tray-icon.svg";
 
 // Its count lives in Rust (`ext/tunnel-native/src/lib.rs`).
 const counter = new Counter();
+
+// M0.3: native tray. Clicking it (or the menu item) focuses the main window,
+// which is the fallback control surface when no tray is available.
+Tray.set({
+  icon: trayIcon,
+  tooltip: "Evofast Tunnel",
+  onClick: () => Window.get("main")?.focus(),
+  menu: [
+    { label: "Open Evofast Tunnel", onSelect: () => Window.get("main")?.focus() },
+    { type: "separator" },
+    { role: "quit" },
+  ],
+});
 
 function App() {
   const count = signal(counter.count);

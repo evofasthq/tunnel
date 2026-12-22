@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24">
+  <!-- Placeholder tray icon for M0 feasibility. Simple tunnel arch, monochrome.
+       Replaced by the approved Evofast Tunnel icon before public release. -->
+  <path
+    d="M4 20 V12 a8 8 0 0 1 16 0 V20"
+    fill="none"
+    stroke="currentColor"
+    stroke-width="2.5"
+    stroke-linecap="round"
+  />
+  <circle cx="12" cy="16" r="2.4" fill="currentColor" />
+</svg>
