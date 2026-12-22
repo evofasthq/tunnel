@@ -29,3 +29,32 @@ Repo git diinisialisasi (branch `main`). Baseline commit tiga spec v0.2.
 ## [2026-12-22] milestone | M0.2: cloudflared bundled + quick tunnel terbukti
 
 `cloudflared` 2026.12.2 diunduh + SHA-256 diverifikasi. `scripts/fetch-cloudflared.mjs` dibuat. Quick tunnel aktual berhasil (URL trycloudflare.com, connectivity pre-check PASS). Commit `1405dee`.
+
+## [2026-12-22] milestone | M0.3: native tray + fallback
+
+`Tray.set` dengan icon, tooltip, menu (Open/Quit), dan `onClick` yang memfokuskan main window sebagai fallback control surface. Commit `d789bbb`.
+
+## [2026-12-22] milestone | M0.4: process supervision (Windows Job Object)
+
+`supervisor.rs`: child `cloudflared` di Job Object dengan `KILL_ON_JOB_CLOSE`. Test crash containment membuktikan hard kill parent membunuh child (tanpa orphan). Commit `4ccc4d2`.
+
+## [2026-12-22] milestone | M0.5: target identity + origin guard
+
+`target.rs`: resolusi owner port via `GetExtendedTcpTable`, identitas proses (pid + creation time + image path), dan `check_target` yang menolak forwarding bila target berubah. Test membuktikan proses berbeda di port yang sama terdeteksi sebagai `Changed`. Commit `c9286e6`.
+
+## [2026-12-22] milestone | M0.6: keychain secret storage
+
+`secrets.rs`: Windows Credential Manager (strict no-plaintext fallback), service `evofast-tunnel`. Secret module tidak terekspos ke TSX. Test roundtrip + absent. Commit `b261758`.
+
+## [2026-12-22] milestone | M0.7: MCP stdio bridge
+
+`crates/mcp-bridge` dengan binary `evofast-tunnel-mcp`. Stdio JSON-RPC, named-pipe IPC ke core, `ERR_APP_NOT_RUNNING` tanpa core/GUI. Test forwarding lewat pipe. Commit `abab919`.
+
+## [2026-12-22] milestone | M0.9: performance baseline
+
+Diukur pada Windows (release build):
+- `evofast-tunnel-mcp.exe`: 249 KB, idle working set 4.4 MB, private 0.7 MB.
+- `cloudflared.exe` 2026.12.2: 56 MB, idle working set 38.6 MB, private 66.2 MB.
+- NSH desktop app idle belum diukur (butuh packaged app + GUI run).
+
+Catatan: angka di atas adalah baseline aktual, bukan target. Target di architecture.md (idle <=80 MB, startup <=2s) belum diverifikasi penuh karena packaged desktop belum diukur.
