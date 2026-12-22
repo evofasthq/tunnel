@@ -1,3 +1,5 @@
 .nsh/
 target/
 .claude/
+# Downloaded engine artifacts (regenerate via scripts/fetch-cloudflared.mjs)
+resources/cloudflared*
