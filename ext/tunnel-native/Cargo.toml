@@ -1,0 +1,11 @@
+[package]
+name = "tunnel-native"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+nsh-core = "0.10.1"
+nsh-base = { version = "0.10.1", default-features = false }
