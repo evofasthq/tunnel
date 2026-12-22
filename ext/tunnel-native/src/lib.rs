@@ -6,6 +6,7 @@ use nsh_base::theme;
 use nsh_core::prelude::*;
 
 pub mod supervisor;
+pub mod target;
 
 /// What the nshm exports to TSX, imported from `tunnel-native`.
 #[native_module("tunnel-native")]
