@@ -4,6 +4,8 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use crate::endpoint::Endpoint;
+
 /// The name of the bundled engine, per platform.
 pub fn engine_file_name() -> &'static str {
     if cfg!(windows) {
@@ -67,14 +69,22 @@ pub fn engine_version(path: &Path) -> Option<String> {
         .find_map(|l| l.strip_prefix("cloudflared version ").map(|v| v.trim().to_owned()))
 }
 
-/// The command line for a quick tunnel to the local app at `port`.
-pub fn quick_args(port: u16) -> Vec<String> {
-    vec![
+/// The command line for a quick tunnel to the local app at `endpoint`.
+///
+/// An HTTPS loopback app usually serves a self-signed development
+/// certificate; the connector connects to it over the loopback interface, so
+/// TLS verification is skipped only for that origin.
+pub fn quick_args(endpoint: &Endpoint) -> Vec<String> {
+    let mut args = vec![
         "tunnel".to_owned(),
         "--url".to_owned(),
-        format!("http://127.0.0.1:{port}"),
+        endpoint.origin(),
         "--no-autoupdate".to_owned(),
-    ]
+    ];
+    if endpoint.tls {
+        args.push("--no-tls-verify".to_owned());
+    }
+    args
 }
 
 /// The public quick tunnel URL in a `cloudflared` log line, if present.

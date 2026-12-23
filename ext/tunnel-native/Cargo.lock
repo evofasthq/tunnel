@@ -1373,6 +1373,8 @@ dependencies = [
 name = "tunnel-core"
 version = "0.1.0"
 dependencies = [
+ "serde",
+ "serde_json",
  "ureq",
  "windows-sys 0.101.0",
 ]

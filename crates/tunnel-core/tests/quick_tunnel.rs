@@ -10,7 +10,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use tunnel_core::{Engine, TunnelPhase};
+use tunnel_core::{Endpoint, Engine, TunnelPhase};
 
 /// A tiny local HTTP app answering 200 to every request.
 fn start_http_app() -> (u16, Arc<AtomicBool>) {
@@ -56,7 +56,7 @@ fn quick_tunnel_goes_live_and_stops() {
     let (port, stop_app) = start_http_app();
     let engine = Engine::new(None);
 
-    let id = engine.start_quick(port).expect("start quick tunnel");
+    let id = engine.start_quick(Endpoint::v4(port)).expect("start quick tunnel");
     assert!(wait_for_phase(&engine, &id, TunnelPhase::Live, Duration::from_secs(40)),
         "tunnel did not go live: {:?}", engine.snapshot());
     let info = engine

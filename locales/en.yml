@@ -2,21 +2,34 @@ app:
   name: Evofast Tunnel
   tagline: Publish a local web app through Cloudflare Tunnel.
 
+local:
+  section: Local apps
+  refresh: Refresh
+  empty: No local web apps found yet. Enter a port below to publish one.
+  createLink: Create link
+  loading: Looking for local web apps…
+  webApp: Web app
+  title: Open %{target} in your browser
+
 create:
   section: Create a link
-  portLabel: Local port
-  portPlaceholder: e.g. 5173
+  targetLabel: Port or loopback address
+  targetPlaceholder: e.g. 5173 or [::1]:5173
   action: Create link
-  invalidPort: Enter a port between 1 and 65535.
+  emptyTarget: Enter a port or a loopback address.
   noEngine: The tunnel engine could not be found. Restore the bundled engine and try again.
   consentTitle: Make this app public?
-  consentBody: Anyone with the link can access your local app on port %{port}. Only share apps you trust.
+  consentBody: Anyone with the link can access your local app at %{target}. Only share apps you trust.
   consentConfirm: Create link
   consentCancel: Cancel
+  profileNameLabel: Profile name
+  profileNamePlaceholder: e.g. Client demo
+  saveProfile: Save profile
+  profileSaved: Profile saved. Starting it creates a new link.
 
 active:
   section: Active tunnels
-  empty: No active tunnels yet. Enter a port to create a public link.
+  empty: No active tunnels yet. Pick a local app or enter a port to create a public link.
   stopAll: Stop all tunnels
   copy: Copy
   open: Open
@@ -29,7 +42,16 @@ active:
   reviewRequired: Review required
   failed: Failed
   stopped: Stopped
-  continuesNote: One tunnel has a live link. Copy the link and share it.
+
+profiles:
+  section: Saved profiles
+  empty: Save a profile to start a quick link for the same app again.
+  start: Start
+  remove: Remove
+  removeTitle: Remove this profile?
+  removeBody: The saved shortcut %{name} will be removed. A tunnel it started keeps running until stopped.
+  removeConfirm: Remove
+  removeCancel: Cancel
 
 tray:
   open: Open Evofast Tunnel
