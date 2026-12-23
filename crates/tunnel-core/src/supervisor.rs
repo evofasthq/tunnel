@@ -41,6 +41,19 @@ mod platform {
         /// production code should spawn suspended, assign, then resume. M0.4
         /// proves the job mechanism itself.
         pub fn spawn(program: &str, args: &[&str]) -> Result<Self, String> {
+            Self::spawn_with(program, args, std::process::Stdio::null())
+        }
+
+        /// Spawns `program` with a piped stderr the caller can read output from.
+        pub fn spawn_piped(program: &str, args: &[&str]) -> Result<Self, String> {
+            Self::spawn_with(program, args, std::process::Stdio::piped())
+        }
+
+        fn spawn_with(
+            program: &str,
+            args: &[&str],
+            stderr: std::process::Stdio,
+        ) -> Result<Self, String> {
             unsafe {
                 let job = CreateJobObjectW(std::ptr::null(), std::ptr::null());
                 if job.is_null() {
@@ -60,7 +73,13 @@ mod platform {
                     return Err("SetInformationJobObject failed".into());
                 }
 
-                let child = match Command::new(program).args(args).spawn() {
+                let child = match Command::new(program)
+                    .args(args)
+                    .stdin(std::process::Stdio::null())
+                    .stdout(std::process::Stdio::null())
+                    .stderr(stderr)
+                    .spawn()
+                {
                     Ok(child) => child,
                     Err(e) => {
                         CloseHandle(job);
@@ -92,6 +111,11 @@ mod platform {
         /// The child's process id.
         pub fn pid(&self) -> u32 {
             self.child.id()
+        }
+
+        /// Takes the child's stderr pipe, if it was piped at spawn.
+        pub fn take_stderr(&mut self) -> Option<std::process::ChildStderr> {
+            self.child.stderr.take()
         }
 
         /// Kills every process in the job immediately.
@@ -170,8 +194,25 @@ mod platform {
             Ok(Self { child })
         }
 
+        /// Spawns `program` with a piped stderr the caller can read output from.
+        pub fn spawn_piped(program: &str, args: &[&str]) -> Result<Self, String> {
+            let child = Command::new(program)
+                .args(args)
+                .stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::piped())
+                .spawn()
+                .map_err(|e| format!("spawn {program} failed: {e}"))?;
+            Ok(Self { child })
+        }
+
         pub fn pid(&self) -> u32 {
             self.child.id()
+        }
+
+        /// Takes the child's stderr pipe, if it was piped at spawn.
+        pub fn take_stderr(&mut self) -> Option<std::process::ChildStderr> {
+            self.child.stderr.take()
         }
 
         pub fn terminate(&mut self) -> Result<(), String> {

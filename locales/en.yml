@@ -1,0 +1,49 @@
+app:
+  name: Evofast Tunnel
+  tagline: Publish a local web app through Cloudflare Tunnel.
+
+create:
+  section: Create a link
+  portLabel: Local port
+  portPlaceholder: e.g. 5173
+  action: Create link
+  invalidPort: Enter a port between 1 and 65535.
+  noEngine: The tunnel engine could not be found. Restore the bundled engine and try again.
+  consentTitle: Make this app public?
+  consentBody: Anyone with the link can access your local app on port %{port}. Only share apps you trust.
+  consentConfirm: Create link
+  consentCancel: Cancel
+
+active:
+  section: Active tunnels
+  empty: No active tunnels yet. Enter a port to create a public link.
+  stopAll: Stop all tunnels
+  copy: Copy
+  open: Open
+  stop: Stop
+  copied: Copied
+  starting: Starting
+  verifying: Verifying
+  live: Live
+  suspended: App not running
+  reviewRequired: Review required
+  failed: Failed
+  stopped: Stopped
+  continuesNote: One tunnel has a live link. Copy the link and share it.
+
+tray:
+  open: Open Evofast Tunnel
+  stopAll: Stop all tunnels
+  quit: Quit Evofast Tunnel
+  tooltip: Evofast Tunnel
+  tooltipActive: Evofast Tunnel · %{count} active
+
+close:
+  title: Evofast Tunnel is still running
+  body: Your links remain active. Open the tray menu to manage them or quit the app.
+  ok: OK
+
+footer:
+  engineRunning: Engine running
+  engineMissing: Engine unavailable
+  quickNote: "Quick tunnel: for demos and short-lived links. Not for production traffic (200 concurrent requests, no SSE)."
