@@ -31,6 +31,19 @@ Semua tahap M0 yang bisa dibuktikan di Windows selesai. M0.8 (macOS/Linux) defer
 
 Belum: discovery otomatis, saved profiles, named tunnel, MCP end-to-end, email restriction, packaging.
 
+## Status M2 (0.2.0-alpha, Windows)
+
+| Fitur | Status | Bukti |
+|---|---|---|
+| Discovery lokal (HTTP/HTTPS, label framework best-effort) | selesai | `4e3ef4a`, test probe + live UI poll |
+| Input manual port / IPv4 / IPv6 loopback | selesai | `4e3ef4a`, parse test + UI test |
+| Beberapa tunnel aktif (limit 10) | selesai | M1 core + UI list |
+| Saved profiles quick (URL baru tiap start) | selesai | `4e3ef4a`, persistence test + UI test |
+| Tidak polling discovery saat UI tersembunyi | selesai | lifecycle guard di binding |
+| Menyimpan profil = opt-in eksplisit | selesai | tombol Save profile |
+
+Belum: named tunnel, MCP end-to-end, email restriction, packaging, macOS/Linux.
+
 ## Raw sources (spec: source of truth)
 
 Spec hasil interview 119 keputusan yang disetujui user. Jangan diubah tanpa persetujuan user.

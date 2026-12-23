@@ -66,3 +66,11 @@ Catatan: angka di atas adalah baseline aktual, bukan target. Target di architect
 `ext/tunnel-native` menjadi binding NSH tipis: module `Tunnel` (snapshot signal + poller 250 ms, startQuick, stop, stopAll, consent, engineAvailable). `App.tsx` menjadi main window nyata: input port, consent first-use, daftar active tunnels dengan phase label, Copy/Open/Stop, Stop all, tray menu dengan stop-all, quit menghentikan seluruh connector. Copy English lewat `locales/en.yml` (nsh/i18n).
 
 Verifikasi: `nsh check` lolos, `nsh test` 1 passed (UI: validasi port, consent sekali, error jujur), `cargo test` tunnel-core 7 passed, live quick tunnel test (ignored) lolos: URL `*.trycloudflare.com` nyata, probe 200, fase Live, Stop. Catatan: hostname quick tunnel baru butuh ~8s sebelum DNS resolve; probe menunggu 8s dan mengulang tiap 2s. Commit `7fab3dc`.
+
+## [2026-12-23] milestone | M2: discovery, input manual, beberapa tunnel, saved profiles (0.2.0-alpha)
+
+`tunnel-core`: modul `endpoint` (parse port / `localhost:port` / `127.0.0.1:port` / `[::1]:port`, tolak remote/LAN/wildcard, origin + display), `discovery` (enumerasi listener loopback IPv4+IPv6 via `GetExtendedTcpTable`, probe HTTP/HTTPS, label framework best-effort dari header/body, lewati proses sendiri dan engine, tanpa polling saat UI tersembunyi), `store` (JSON atomik berversi), `target` mendukung IPv6 dan wildcard listener, `Engine` menyimpan hasil discovery dan saved profiles (`profiles.json`), `validate_quick` sebelum consent.
+
+`ext/tunnel-native`: view apps/profiles, `start_target`, `start_profile`, `save_profile`, `delete_profile`, `validate_target`, `validate_profile`, discovery poll lifecycle-aware (background = berhenti). `App.tsx`: section Local apps dengan Refresh, input manual, Save profile, Active tunnels, Saved profiles dengan Start/Remove + konfirmasi. Copy English di `locales/en.yml`.
+
+Verifikasi: `nsh check` lolos (tanpa warning), `nsh test` 1 passed (UI: validasi input, IPv4/IPv6, error jujur sebelum consent, save/list/remove profile), `cargo test` tunnel-core 18 passed (5x stabil), live quick tunnel regression lolos (URL nyata, Live, Stop). `nsh build` lolos. Commit `4e3ef4a`.
