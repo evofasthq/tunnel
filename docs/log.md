@@ -58,3 +58,11 @@ Diukur pada Windows (release build):
 - NSH desktop app idle belum diukur (butuh packaged app + GUI run).
 
 Catatan: angka di atas adalah baseline aktual, bukan target. Target di architecture.md (idle <=80 MB, startup <=2s) belum diverifikasi penuh karena packaged desktop belum diukur.
+
+## [2026-12-23] milestone | M1: quick tunnel dari desktop (0.1.0-alpha)
+
+`crates/tunnel-core` dibuat (workspace crate independen NSH) dan menampung `supervisor`, `target`, `secrets` dari `ext/tunnel-native`, ditambah `engine` (resolusi cloudflared, argumen quick tunnel, parse URL log, probe route via ureq) dan `Engine` (state tunnel, `start_quick`, `stop`, `stop_all`, target guard saat Live).
+
+`ext/tunnel-native` menjadi binding NSH tipis: module `Tunnel` (snapshot signal + poller 250 ms, startQuick, stop, stopAll, consent, engineAvailable). `App.tsx` menjadi main window nyata: input port, consent first-use, daftar active tunnels dengan phase label, Copy/Open/Stop, Stop all, tray menu dengan stop-all, quit menghentikan seluruh connector. Copy English lewat `locales/en.yml` (nsh/i18n).
+
+Verifikasi: `nsh check` lolos, `nsh test` 1 passed (UI: validasi port, consent sekali, error jujur), `cargo test` tunnel-core 7 passed, live quick tunnel test (ignored) lolos: URL `*.trycloudflare.com` nyata, probe 200, fase Live, Stop. Catatan: hostname quick tunnel baru butuh ~8s sebelum DNS resolve; probe menunggu 8s dan mengulang tiap 2s. Commit `7fab3dc`.

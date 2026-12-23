@@ -19,6 +19,18 @@ Semua tahap M0 yang bisa dibuktikan di Windows selesai. M0.8 (macOS/Linux) defer
 | M0.8 cross-platform (macOS/Linux) | deferred | butuh mesin/CI target |
 | M0.9 performance baseline | selesai | `da59b8e`, bridge 4.4 MB idle, cloudflared 38.6 MB idle |
 
+## Status M1 (0.1.0-alpha, Windows)
+
+| Fitur | Status | Bukti |
+|---|---|---|
+| Quick tunnel dari desktop (input port, URL, Live) | selesai | `7fab3dc`, live test lolos |
+| Consent first-use publikasi | selesai | UI test + preferences.json |
+| Stop / Stop all / Quit lifecycle | selesai | UI test + quit listener |
+| Tray menu (Open, Stop all, Quit) | selesai | `d789bbb` + M1 tray wiring |
+| English copy via i18n | selesai | `locales/en.yml` |
+
+Belum: discovery otomatis, saved profiles, named tunnel, MCP end-to-end, email restriction, packaging.
+
 ## Raw sources (spec: source of truth)
 
 Spec hasil interview 119 keputusan yang disetujui user. Jangan diubah tanpa persetujuan user.
