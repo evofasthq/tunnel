@@ -44,6 +44,22 @@ Belum: discovery otomatis, saved profiles, named tunnel, MCP end-to-end, email r
 
 Belum: named tunnel, MCP end-to-end, email restriction, packaging, macOS/Linux.
 
+## Status M3 (0.3.0-beta, Windows)
+
+| Fitur | Status | Bukti |
+|---|---|---|
+| Cloudflare connect (dialog OS + keychain) | selesai | `adee8f6`, mock API test + UI test |
+| Provisioning named tunnel (tunnel, ingress, DNS, token) | selesai | `adee8f6`, mock provisioning test |
+| Rollback kegagalan permanen | selesai | delete tunnel test |
+| Journal transient + recovery tanpa create duplikat | selesai | recovery/adopt test |
+| Delete permanently + cek ownership | selesai | delete test + foreign DNS test |
+| Disconnect Cloudflare (stop named, hapus token, simpan resource) | selesai | core test |
+| Deteksi ingress drift / token ditolak | selesai | phase `configurationChanged`, `tokenNeeded` |
+| Pending verification + Retry verification | selesai | phase + UI |
+| Live named (DNS/cert/connector Cloudflare nyata) | ditunda | butuh akun Cloudflare terkontrol |
+
+Belum: MCP end-to-end, email restriction, packaging, macOS/Linux.
+
 ## Raw sources (spec: source of truth)
 
 Spec hasil interview 119 keputusan yang disetujui user. Jangan diubah tanpa persetujuan user.
