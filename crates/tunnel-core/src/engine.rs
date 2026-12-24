@@ -87,6 +87,25 @@ pub fn quick_args(endpoint: &Endpoint) -> Vec<String> {
     args
 }
 
+/// The command line for a remotely managed named tunnel. The tunnel token is
+/// passed separately through the `TUNNEL_TOKEN` environment variable, never
+/// on the command line (which other processes can read).
+pub fn named_args() -> Vec<String> {
+    vec![
+        "tunnel".to_owned(),
+        "--no-autoupdate".to_owned(),
+        "run".to_owned(),
+    ]
+}
+
+/// Whether a `cloudflared` log line reports a registered connector.
+///
+/// The line looks like:
+/// `INF Registered tunnel connection connIndex=0 connection=... location=sin14`
+pub fn parse_registered(line: &str) -> bool {
+    line.contains("Registered tunnel connection")
+}
+
 /// The public quick tunnel URL in a `cloudflared` log line, if present.
 ///
 /// The banner line looks like:

@@ -118,6 +118,15 @@ mod platform {
 
 pub use platform::{SERVICE, delete_secret, get_secret, set_secret};
 
+/// Keychain key for the Cloudflare user API token (management credential).
+pub const API_TOKEN_KEY: &str = "cloudflare-api-token";
+
+/// Keychain key for a named tunnel's connector token. The connector token is
+/// a secret like the API token and is stored in the keychain, never in JSON.
+pub fn tunnel_token_key(profile_id: &str) -> String {
+    format!("tunnel-token:{profile_id}")
+}
+
 #[cfg(all(test, windows))]
 mod tests {
     use super::{delete_secret, get_secret, set_secret};

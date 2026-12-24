@@ -7,11 +7,13 @@ import { effect, mount, signal, Scroll, Text, View } from "nsh";
 import { t } from "nsh/i18n";
 import { AlertDialog, Button, Input } from "nsh/base";
 import { Application, Tray, Window } from "nsh/desktop";
+import { Settings } from "./Settings";
 import { Clipboard, openUrl } from "nsh";
 import { Tunnel, type AppView, type ProfileView, type TunnelView } from "tunnel-native";
 import trayIcon from "./tray-icon.svg";
 
 const state = await Tunnel.snapshot();
+const settingsOpen = signal(false);
 
 // Closing the window hides it to the tray; the app stays alive so links
 // remain active. Quit (tray, Cmd/Ctrl+Q) stops every tunnel first.
@@ -51,7 +53,7 @@ effect(() => {
 
 // Quit stops every connector; the crash watchdog (Job Object) covers hard kills.
 Application.on("quit", () => {
-  Tunnel.stopAll();
+  Tunnel.shutdown();
 });
 
 function phaseLabel(phase: string): string {
@@ -60,12 +62,18 @@ function phaseLabel(phase: string): string {
       return t("active.starting");
     case "verifying":
       return t("active.verifying");
+    case "pendingVerification":
+      return t("active.pendingVerification");
     case "live":
       return t("active.live");
     case "suspended":
       return t("active.suspended");
     case "reviewRequired":
       return t("active.reviewRequired");
+    case "configurationChanged":
+      return t("active.configurationChanged");
+    case "tokenNeeded":
+      return t("active.tokenNeeded");
     case "failed":
       return t("active.failed");
     default:
@@ -80,6 +88,9 @@ function phaseClass(phase: string): string {
     case "suspended":
     case "reviewRequired":
     case "verifying":
+    case "pendingVerification":
+    case "configurationChanged":
+    case "tokenNeeded":
       return "text-amber-600 dark:text-amber-400";
     case "failed":
       return "text-destructive";
@@ -193,6 +204,16 @@ function TunnelRow(props: { tunnel: () => TunnelView }) {
           </Text>
         </Button>
       </If>
+      <If when={props.tunnel().phase === "pendingVerification"}>
+        <Button
+          class="rounded-(--radius) px-2.5 py-1.5 active:bg-muted"
+          onPress={() => {
+            void Tunnel.retryVerify(props.tunnel().id);
+          }}
+        >
+          <Text class="text-xs text-foreground">{t("active.retryVerify")}</Text>
+        </Button>
+      </If>
       <If when={props.tunnel().phase === "live"}>
         <Button
           class="rounded-(--radius) px-2.5 py-1.5 active:bg-muted"
@@ -218,28 +239,64 @@ function ProfileRow(props: {
   profile: () => ProfileView;
   onStart: (profile: ProfileView) => void;
   onRemove: (profile: ProfileView) => void;
+  onDelete: (profile: ProfileView) => void;
 }) {
+  const named = () => props.profile().kind === "named";
+  const needsToken = () => named() && !props.profile().tokenReady;
   return (
     <View class="flex-row items-center gap-3 border-b border-border py-2.5 last:border-b-0">
       <View class="min-w-0 flex-1 gap-0.5">
         <Text class="text-sm text-foreground">{props.profile().name}</Text>
-        <Text class="font-mono text-xs text-muted-foreground">
-          {props.profile().target}
-        </Text>
+        <If
+          when={named()}
+          else={
+            <Text class="font-mono text-xs text-muted-foreground">
+              {props.profile().target}
+            </Text>
+          }
+        >
+          <Text class="font-mono text-xs text-muted-foreground">
+            {props.profile().hostname} → {props.profile().target}
+          </Text>
+        </If>
+        <If when={needsToken()}>
+          <Text class="text-xs text-amber-600 dark:text-amber-400">
+            {t("profiles.namedTokenNeeded")}
+          </Text>
+        </If>
       </View>
       <Button
         class="rounded-(--radius) bg-primary px-3 py-1.5 active:opacity-80"
-        disabled={!Tunnel.engineAvailable()}
+        disabled={!Tunnel.engineAvailable() || needsToken()}
         onPress={() => props.onStart(props.profile())}
       >
         <Text class="text-xs text-primary-foreground">{t("profiles.start")}</Text>
       </Button>
-      <Button
-        class="rounded-(--radius) px-2.5 py-1.5 active:bg-muted"
-        onPress={() => props.onRemove(props.profile())}
+      <If
+        when={named()}
+        else={
+          <Button
+            class="rounded-(--radius) px-2.5 py-1.5 active:bg-muted"
+            onPress={() => props.onRemove(props.profile())}
+          >
+            <Text class="text-xs text-muted-foreground">{t("profiles.remove")}</Text>
+          </Button>
+        }
       >
-        <Text class="text-xs text-muted-foreground">{t("profiles.remove")}</Text>
-      </Button>
+        <Button
+          class="rounded-(--radius) px-2.5 py-1.5 active:bg-muted"
+          disabled={false}
+          onPress={() => props.onRemove(props.profile())}
+        >
+          <Text class="text-xs text-muted-foreground">{t("profiles.remove")}</Text>
+        </Button>
+        <Button
+          class="rounded-(--radius) px-2.5 py-1.5 active:bg-muted"
+          onPress={() => props.onDelete(props.profile())}
+        >
+          <Text class="text-xs text-destructive">{t("profiles.namedDeleteAction")}</Text>
+        </Button>
+      </If>
     </View>
   );
 }
@@ -355,9 +412,12 @@ function App() {
   };
 
   const removeProfile = async (profile: ProfileView) => {
+    const named = profile.kind === "named";
     const { action } = await AlertDialog.show({
-      title: t("profiles.removeTitle"),
-      description: t("profiles.removeBody", { name: profile.name }),
+      title: named ? t("profiles.namedRemoveTitle") : t("profiles.removeTitle"),
+      description: named
+        ? t("profiles.namedRemoveBody", { name: profile.name })
+        : t("profiles.removeBody", { name: profile.name }),
       actions: [
         { id: "cancel", label: t("profiles.removeCancel"), role: "cancel" },
         { id: "remove", label: t("profiles.removeConfirm"), role: "destructive" },
@@ -371,13 +431,45 @@ function App() {
     }
   };
 
+  const deleteNamedPermanently = async (profile: ProfileView) => {
+    const { action } = await AlertDialog.show({
+      title: t("profiles.namedDeleteTitle"),
+      description: t("profiles.namedDeleteBody", { hostname: profile.hostname ?? "" }),
+      actions: [
+        { id: "cancel", label: t("profiles.namedDeleteCancel"), role: "cancel" },
+        { id: "delete", label: t("profiles.namedDeleteConfirm"), role: "destructive" },
+      ],
+    });
+    if (action !== "delete") return;
+    try {
+      Tunnel.deleteNamedPermanently(profile.id);
+    } catch (e) {
+      error.set(e instanceof Error ? e.message : String(e));
+    }
+  };
+
+  const openSettings = () => {
+    settingsOpen.set(true);
+    Window.get("settings")?.focus();
+  };
+
   return (
     <View class="flex-1 gap-4 bg-background p-6">
-      <View class="gap-1">
-        <Text class="text-lg font-semibold text-foreground">
-          {t("app.name")}
-        </Text>
-        <Text class="text-sm text-muted-foreground">{t("app.tagline")}</Text>
+      <View class="flex-row items-start justify-between gap-3">
+        <View class="min-w-0 flex-1 gap-1">
+          <Text class="text-lg font-semibold text-foreground">
+            {t("app.name")}
+          </Text>
+          <Text class="text-sm text-muted-foreground">{t("app.tagline")}</Text>
+        </View>
+        <Button
+          class="shrink-0 rounded-(--radius) px-2.5 py-1.5 active:bg-muted"
+          onPress={() => openSettings()}
+          testID="open-settings"
+          accessibilityLabel={t("app.settings")}
+        >
+          <Text class="text-xs text-muted-foreground">{t("app.settings")}</Text>
+        </Button>
       </View>
 
       <Scroll class="min-h-0 flex-1">
@@ -498,6 +590,7 @@ function App() {
                       profile={profile}
                       onStart={(p) => void startProfile(p)}
                       onRemove={(p) => void removeProfile(p)}
+                      onDelete={(p) => void deleteNamedPermanently(p)}
                     />
                   )}
                 </Each>
@@ -524,15 +617,31 @@ function App() {
 // Closing the window hides it to the tray (the app keeps running, links stay
 // active); the tray menu's Quit ends the app, which stops every tunnel.
 mount(() => (
-  <Window
-    id="main"
-    title="Evofast Tunnel"
-    defaultSize={{ width: 760, height: 620 }}
-    minSize={{ width: 520, height: 420 }}
-    restoreBounds
-    closeOnPress={false}
-    onClosePress={() => Window.get("main")?.hide()}
-  >
-    <App />
-  </Window>
+  <View class="flex-1">
+    <Window
+      id="main"
+      title="Evofast Tunnel"
+      defaultSize={{ width: 760, height: 620 }}
+      minSize={{ width: 520, height: 420 }}
+      restoreBounds
+      closeOnPress={false}
+      onClosePress={() => Window.get("main")?.hide()}
+    >
+      <App />
+    </Window>
+    <Window
+      id="settings"
+      kind="dialog"
+      parent="main"
+      modal
+      title={t("settings.title")}
+      defaultSize={{ width: 600, height: 520 }}
+      minSize={{ width: 480, height: 360 }}
+      resizable
+      open={settingsOpen()}
+      onOpenChange={(event) => settingsOpen.set(event.open)}
+    >
+      <Settings />
+    </Window>
+  </View>
 ));

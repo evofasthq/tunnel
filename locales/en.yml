@@ -1,6 +1,7 @@
 app:
   name: Evofast Tunnel
   tagline: Publish a local web app through Cloudflare Tunnel.
+  settings: Settings
 
 local:
   section: Local apps
@@ -37,11 +38,15 @@ active:
   copied: Copied
   starting: Starting
   verifying: Verifying
+  pendingVerification: Pending verification
   live: Live
   suspended: App not running
   reviewRequired: Review required
+  configurationChanged: Configuration changed
+  tokenNeeded: Token needed
   failed: Failed
   stopped: Stopped
+  retryVerify: Retry verification
 
 profiles:
   section: Saved profiles
@@ -52,6 +57,14 @@ profiles:
   removeBody: The saved shortcut %{name} will be removed. A tunnel it started keeps running until stopped.
   removeConfirm: Remove
   removeCancel: Cancel
+  namedRemoveTitle: Remove this custom domain from the app?
+  namedRemoveBody: The local profile %{name} is removed and its connector stops. The Cloudflare DNS record and tunnel are kept. You cannot re-import them in this version.
+  namedDeleteTitle: Delete this custom domain permanently?
+  namedDeleteBody: This stops the connector and deletes the DNS record and Cloudflare tunnel for %{hostname}. It cannot be undone.
+  namedDeleteConfirm: Delete permanently
+  namedDeleteCancel: Cancel
+  namedTokenNeeded: Reconnect Cloudflare in Settings to run this domain.
+  namedDeleteAction: Delete permanently
 
 tray:
   open: Open Evofast Tunnel
@@ -69,3 +82,50 @@ footer:
   engineRunning: Engine running
   engineMissing: Engine unavailable
   quickNote: "Quick tunnel: for demos and short-lived links. Not for production traffic (200 concurrent requests, no SSE)."
+
+recovery:
+  title: Setup needs attention
+  provision: Setup of %{name} was interrupted.
+  delete: Deleting %{name} was interrupted.
+  statusNeedsAttention: Cleanup failed. Remote resources may remain.
+  statusInProgress: Waiting for recovery.
+  recover: Recover
+  cleanup: Clean up
+  dismiss: Dismiss
+
+settings:
+  title: Settings
+  close: Close
+  cloudflareSection: Cloudflare
+  notConnected: Not connected
+  connectedZones: "Connected. %{count} domain(s) available."
+  connect: Connect Cloudflare
+  disconnect: Disconnect
+  refreshZones: Refresh domains
+  connecting: Waiting for the credential dialog…
+  tokenNote: Evofast Tunnel opens your system credential dialog to collect an API token, then stores it in your keychain. TSX never receives the token.
+  createToken: Create token in Cloudflare
+  tokenPermissions: "Token permissions: Zone Read, DNS Edit, Cloudflare Tunnel Edit."
+  disconnectNote: Disconnecting removes the token and connector tokens from your keychain and stops named connectors. Your DNS records, tunnels, and profiles are kept.
+  disconnectTitle: Disconnect Cloudflare?
+  disconnectBody: Named connectors stop and their tokens are removed from your keychain. Profiles show Token needed. Cloudflare DNS records and tunnels are kept.
+  disconnectConfirm: Disconnect
+  disconnectCancel: Cancel
+  domainSection: Custom domain
+  domainIntro: One subdomain, one tunnel, one local app.
+  zoneLabel: Domain
+  zonePlaceholder: Choose a domain
+  subdomainLabel: Subdomain
+  subdomainPlaceholder: e.g. demo
+  nameLabel: Profile name
+  namePlaceholder: e.g. Client demo
+  targetLabel: Local app
+  targetPlaceholder: e.g. 5173 or [::1]:5173
+  createDomain: Create domain
+  creating: Setting up…
+  hostnamePreview: "Public address: %{hostname}"
+  selectZone: Choose a Cloudflare domain first.
+  noZones: This token can see no domains. Check the token permissions in Cloudflare.
+  pendingNote: Waiting for DNS and the HTTPS certificate. Usually 15 minutes to a few hours after nameservers are set.
+  configurationChangedNote: The Cloudflare ingress for this domain was changed outside Evofast Tunnel. Fix it in Cloudflare or delete the profile.
+  createTokenUrl: https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=%5B%7B%22key%22%3A%22zone%22%2C%22type%22%3A%22read%22%7D%2C%7B%22key%22%3A%22dns%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22argotunnel%22%2C%22type%22%3A%22edit%22%7D%5D&accountId=*&zoneId=all&name=Evofast%20Tunnel

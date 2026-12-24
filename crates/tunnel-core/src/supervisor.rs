@@ -41,17 +41,28 @@ mod platform {
         /// production code should spawn suspended, assign, then resume. M0.4
         /// proves the job mechanism itself.
         pub fn spawn(program: &str, args: &[&str]) -> Result<Self, String> {
-            Self::spawn_with(program, args, std::process::Stdio::null())
+            Self::spawn_with(program, args, &[], std::process::Stdio::null())
         }
 
         /// Spawns `program` with a piped stderr the caller can read output from.
         pub fn spawn_piped(program: &str, args: &[&str]) -> Result<Self, String> {
-            Self::spawn_with(program, args, std::process::Stdio::piped())
+            Self::spawn_with(program, args, &[], std::process::Stdio::piped())
+        }
+
+        /// Spawns with extra environment variables (a tunnel token goes here,
+        /// never on the command line) and a piped stderr.
+        pub fn spawn_piped_env(
+            program: &str,
+            args: &[&str],
+            envs: &[(&str, &str)],
+        ) -> Result<Self, String> {
+            Self::spawn_with(program, args, envs, std::process::Stdio::piped())
         }
 
         fn spawn_with(
             program: &str,
             args: &[&str],
+            envs: &[(&str, &str)],
             stderr: std::process::Stdio,
         ) -> Result<Self, String> {
             unsafe {
@@ -73,11 +84,16 @@ mod platform {
                     return Err("SetInformationJobObject failed".into());
                 }
 
-                let child = match Command::new(program)
+                let mut command = Command::new(program);
+                command
                     .args(args)
                     .stdin(std::process::Stdio::null())
                     .stdout(std::process::Stdio::null())
-                    .stderr(stderr)
+                    .stderr(stderr);
+                for (key, value) in envs {
+                    command.env(key, value);
+                }
+                let child = match command
                     .spawn()
                 {
                     Ok(child) => child,
@@ -196,11 +212,26 @@ mod platform {
 
         /// Spawns `program` with a piped stderr the caller can read output from.
         pub fn spawn_piped(program: &str, args: &[&str]) -> Result<Self, String> {
-            let child = Command::new(program)
+            Self::spawn_piped_env(program, args, &[])
+        }
+
+        /// Spawns with extra environment variables (a tunnel token goes here,
+        /// never on the command line) and a piped stderr.
+        pub fn spawn_piped_env(
+            program: &str,
+            args: &[&str],
+            envs: &[(&str, &str)],
+        ) -> Result<Self, String> {
+            let mut command = Command::new(program);
+            command
                 .args(args)
                 .stdin(std::process::Stdio::null())
                 .stdout(std::process::Stdio::null())
-                .stderr(std::process::Stdio::piped())
+                .stderr(std::process::Stdio::piped());
+            for (key, value) in envs {
+                command.env(key, value);
+            }
+            let child = command
                 .spawn()
                 .map_err(|e| format!("spawn {program} failed: {e}"))?;
             Ok(Self { child })

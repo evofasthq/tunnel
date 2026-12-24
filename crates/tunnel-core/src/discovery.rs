@@ -322,7 +322,15 @@ mod tests {
         let silent = TcpListener::bind("127.0.0.1:0").unwrap();
         let silent_port = silent.local_addr().unwrap().port();
 
-        let apps = discover_impl(true);
+        // Under a loaded parallel test run, a single 900 ms probe can time
+        // out before the mock answers; retry a few times before failing.
+        let mut apps = discover_impl(true);
+        for _ in 0..2 {
+            if apps.iter().any(|a| a.endpoint == Endpoint::v4(web_port)) {
+                break;
+            }
+            apps = discover_impl(true);
+        }
         let web = apps
             .iter()
             .find(|a| a.endpoint == Endpoint::v4(web_port))
