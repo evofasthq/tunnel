@@ -2,7 +2,7 @@
 //! stdio, and talks to the desktop core over the native pipe. It must not
 //! depend on a GUI process owning its lifecycle.
 
-use std::io::{BufRead, BufReader, Write};
+use std::io::Write;
 use std::process::{Child, Command, Stdio};
 
 fn bridge_bin() -> std::path::PathBuf {
@@ -27,10 +27,21 @@ fn send(child: &mut Child, line: &str) {
 }
 
 fn read_line(child: &mut Child) -> serde_json::Value {
+    // Read byte-wise: a fresh BufReader per call could buffer past the
+    // newline and swallow the next response.
+    use std::io::Read;
     let stdout = child.stdout.as_mut().expect("stdout");
-    let mut reader = BufReader::new(stdout);
-    let mut line = String::new();
-    reader.read_line(&mut line).expect("read response");
+    let mut line = Vec::new();
+    let mut byte = [0u8; 1];
+    loop {
+        let n = stdout.read(&mut byte).expect("read response");
+        assert!(n > 0, "bridge closed stdout before a complete response");
+        if byte[0] == b'\n' {
+            break;
+        }
+        line.push(byte[0]);
+    }
+    let line = String::from_utf8_lossy(&line);
     serde_json::from_str(line.trim()).expect("valid json response")
 }
 
@@ -224,6 +235,22 @@ fn bridge_reports_pending_pairing_as_an_actionable_tool_error() {
 /// Only `cloudflared` is skipped (`set_ai_skip_engine`), so this proves the
 /// authorization and pairing path across processes without spawning tunnels.
 #[cfg(any(windows, unix))]
+
+/// Probes the OS keychain in a worker thread so a blocked system prompt
+/// cannot hang the test binary.
+fn keychain_usable() -> bool {
+    let probe = format!("test-bridge-probe-{}", std::process::id());
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let ok = tunnel_core::secrets::set_secret(&probe, "ok").is_ok();
+        if ok {
+            let _ = tunnel_core::secrets::delete_secret(&probe);
+        }
+        let _ = tx.send(ok);
+    });
+    rx.recv_timeout(std::time::Duration::from_secs(5)).unwrap_or(false)
+}
+
 #[test]
 fn bridge_completes_pairing_and_calls_the_real_core_over_the_pipe() {
     let dir = std::env::temp_dir().join(format!(
@@ -236,14 +263,19 @@ fn bridge_completes_pairing_and_calls_the_real_core_over_the_pipe() {
     ));
     let pipe = test_endpoint("e2e");
     // The e2e path needs a real shared OS keychain: the core writes the
-    // credential and the separate bridge process reads it. Headless Linux
-    // without a Secret Service daemon has none, so skip there honestly.
-    let probe = format!("test-bridge-probe-{}", std::process::id());
-    if tunnel_core::secrets::set_secret(&probe, "ok").is_err() {
+    // credential and the separate bridge process reads it.
+    // - Headless Linux has no Secret Service daemon.
+    // - A headless macOS runner has a login Keychain but any access blocks on
+    //   a system prompt that nobody can answer, so the probe is bounded and
+    //   macOS CI is skipped outright.
+    if cfg!(target_os = "macos") && std::env::var_os("CI").is_some() {
+        eprintln!("macOS CI has no interactive Keychain; skipping cross-process credential test");
+        return;
+    }
+    if !keychain_usable() {
         eprintln!("OS keychain unavailable; skipping cross-process credential test");
         return;
     }
-    let _ = tunnel_core::secrets::delete_secret(&probe);
 
     let engine = tunnel_core::Engine::new(Some(dir.clone()));
     engine.set_ai_skip_engine(true);

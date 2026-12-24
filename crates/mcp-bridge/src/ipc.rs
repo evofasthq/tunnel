@@ -71,7 +71,10 @@ mod platform {
     pub fn connect(name: &str) -> Result<File, String> {
         let name = wide(name);
         unsafe {
-            let mut deadline = std::time::Instant::now() + Duration::from_secs(2);
+            // One bounded deadline for the whole connect attempt. A live core
+            // keeps a listening instance open, so a missing instance is either
+            // a core that just closed and is recreating one, or no core at all.
+            let deadline = std::time::Instant::now() + Duration::from_secs(2);
             loop {
                 let h = CreateFileW(
                     name.as_ptr(),
@@ -86,12 +89,17 @@ mod platform {
                     return file_from_handle(h);
                 }
                 let err = windows_sys::Win32::Foundation::GetLastError();
-                if err != ERROR_PIPE_BUSY || std::time::Instant::now() >= deadline {
+                let transient = err == ERROR_PIPE_BUSY
+                    || err == windows_sys::Win32::Foundation::ERROR_FILE_NOT_FOUND;
+                if !transient || std::time::Instant::now() >= deadline {
                     return Err(format!("core IPC unavailable: {err}"));
                 }
-                // Every instance is busy for a moment; wait briefly and retry.
-                WaitNamedPipeW(name.as_ptr(), 100);
-                deadline = std::time::Instant::now() + Duration::from_secs(2);
+                if err == ERROR_PIPE_BUSY {
+                    // Every instance is busy for a moment; wait briefly.
+                    WaitNamedPipeW(name.as_ptr(), 100);
+                } else {
+                    std::thread::sleep(Duration::from_millis(25));
+                }
             }
         }
     }
