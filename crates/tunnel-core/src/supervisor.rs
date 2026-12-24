@@ -188,31 +188,88 @@ mod platform {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(unix)]
 mod platform {
-    use std::process::{Child, Command};
+    use std::os::unix::process::CommandExt;
+    use std::process::{Child, ChildStdin, Command, Stdio};
 
     /// A child process supervised on Unix targets.
     ///
-    /// M0.4 validates Windows first. macOS and Linux supervision (process
-    /// groups, parent-death signals, or a lifeline mechanism) is validated on
-    /// those targets in M0.8.
+    /// The child runs under `/bin/sh` in its own session (`setsid`). A small
+    /// guard subshell holds the read end of a lifeline pipe whose write end
+    /// stays open in this process. If the app dies for any reason (crash,
+    /// kill, Quit), the kernel closes the write end, the guard sees EOF and
+    /// kills the child's whole process group. On Linux the shell also gets
+    /// `PR_SET_PDEATHSIG` as a second line of defence. `terminate` kills the
+    /// process group directly and waits for it.
     pub struct SupervisedProcess {
         child: Child,
+        /// Kept open for the child's lifetime; closing it triggers the guard.
+        _lifeline: Option<ChildStdin>,
+        pgid: i32,
     }
 
+    // The guard subshell ignores TERM, waits for the lifeline to close,
+    // then signals the whole process group (whose id is this shell's pid,
+    // `$$` in POSIX sh), TERM first and KILL after a second. At normal child
+    // exit the shell kills the waiting guard with KILL.
+    const GUARD_SCRIPT: &str = r#"exec 3<&0; "$@" </dev/null & c=$!; ( trap '' TERM; read _ <&3; kill -TERM -$$ 2>/dev/null; sleep 1; kill -KILL -$$ 2>/dev/null ) >/dev/null 2>&1 & g=$!; wait "$c"; s=$?; kill -KILL "$g" 2>/dev/null; exit "$s""#;
+
     impl SupervisedProcess {
-        pub fn spawn(program: &str, args: &[&str]) -> Result<Self, String> {
-            let child = Command::new(program)
+        fn spawn_with(
+            program: &str,
+            args: &[&str],
+            envs: &[(&str, &str)],
+            stderr: Stdio,
+        ) -> Result<Self, String> {
+            let mut command = Command::new("/bin/sh");
+            command
+                .arg("-c")
+                .arg(GUARD_SCRIPT)
+                .arg("evofast-supervisor")
+                .arg(program)
                 .args(args)
+                .stdin(Stdio::piped())
+                .stdout(Stdio::null())
+                .stderr(stderr);
+            for (key, value) in envs {
+                command.env(key, value);
+            }
+            unsafe {
+                command.pre_exec(|| {
+                    // New session: the child is its own process group leader, so
+                    // the guard can kill the whole group with `kill -PGID`.
+                    if libc::setsid() < 0 {
+                        return Err(std::io::Error::last_os_error());
+                    }
+                    #[cfg(target_os = "linux")]
+                    {
+                        // If our parent (the app) dies, the shell is killed too.
+                        libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL);
+                    }
+                    Ok(())
+                });
+            }
+            let mut child = command
                 .spawn()
                 .map_err(|e| format!("spawn {program} failed: {e}"))?;
-            Ok(Self { child })
+            let lifeline = child.stdin.take();
+            let pgid = child.id() as i32;
+            Ok(Self {
+                child,
+                _lifeline: lifeline,
+                pgid,
+            })
+        }
+
+        /// Spawns `program` with `args` under a lifeline guard.
+        pub fn spawn(program: &str, args: &[&str]) -> Result<Self, String> {
+            Self::spawn_with(program, args, &[], Stdio::null())
         }
 
         /// Spawns `program` with a piped stderr the caller can read output from.
         pub fn spawn_piped(program: &str, args: &[&str]) -> Result<Self, String> {
-            Self::spawn_piped_env(program, args, &[])
+            Self::spawn_with(program, args, &[], Stdio::piped())
         }
 
         /// Spawns with extra environment variables (a tunnel token goes here,
@@ -222,19 +279,7 @@ mod platform {
             args: &[&str],
             envs: &[(&str, &str)],
         ) -> Result<Self, String> {
-            let mut command = Command::new(program);
-            command
-                .args(args)
-                .stdin(std::process::Stdio::null())
-                .stdout(std::process::Stdio::null())
-                .stderr(std::process::Stdio::piped());
-            for (key, value) in envs {
-                command.env(key, value);
-            }
-            let child = command
-                .spawn()
-                .map_err(|e| format!("spawn {program} failed: {e}"))?;
-            Ok(Self { child })
+            Self::spawn_with(program, args, envs, Stdio::piped())
         }
 
         pub fn pid(&self) -> u32 {
@@ -246,10 +291,12 @@ mod platform {
             self.child.stderr.take()
         }
 
+        /// Kills the whole process group immediately and reaps the shell.
         pub fn terminate(&mut self) -> Result<(), String> {
-            self.child
-                .kill()
-                .map_err(|e| format!("terminate failed: {e}"))?;
+            unsafe {
+                // Negative pid: every process in the child's session group.
+                libc::kill(-self.pgid, libc::SIGKILL);
+            }
             let _ = self.child.wait();
             Ok(())
         }
@@ -270,9 +317,96 @@ mod platform {
         }
     }
 
-    pub fn process_is_alive(_pid: u32) -> bool {
-        // Not implemented for M0.4; validated on Unix targets in M0.8.
-        false
+    impl Drop for SupervisedProcess {
+        fn drop(&mut self) {
+            // Closing the lifeline makes the guard kill the process group;
+            // terminate explicitly as well so API callers see the same
+            // behaviour as Windows.
+            let _ = self.terminate();
+            self._lifeline.take();
+        }
+    }
+
+    /// Whether a process with `pid` is still running.
+    pub fn process_is_alive(pid: u32) -> bool {
+        unsafe { libc::kill(pid as i32, 0) == 0 }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use std::io::{BufRead, BufReader};
+        use std::process::{Command, Stdio};
+        use std::time::{Duration, Instant};
+
+        use super::process_is_alive;
+
+        const HARNESS_ENV: &str = "EVOFAST_SUPERVISOR_HARNESS";
+        const TEST_NAME: &str = "supervisor::platform::tests::harness_runs_child";
+
+        #[test]
+        fn harness_runs_child() {
+            if std::env::var(HARNESS_ENV).as_deref() != Ok("1") {
+                return;
+            }
+            let proc = super::SupervisedProcess::spawn(
+                "/bin/sh",
+                &["-c", "sleep 120"],
+            )
+            .expect("harness must spawn child");
+            println!("HARNESS_CHILD_PID={}", proc.pid());
+            std::thread::sleep(Duration::from_secs(120));
+            drop(proc);
+        }
+
+        #[test]
+        fn hard_kill_of_parent_kills_child_in_group() {
+            if std::env::var(HARNESS_ENV).as_deref() == Ok("1") {
+                return;
+            }
+            let exe = std::env::current_exe().expect("current exe");
+            let mut harness = Command::new(&exe)
+                .args(["--exact", TEST_NAME, "--nocapture"])
+                .env(HARNESS_ENV, "1")
+                .stdout(Stdio::piped())
+                .stderr(Stdio::null())
+                .spawn()
+                .expect("spawn harness");
+            let stdout = harness.stdout.take().expect("piped stdout");
+            let mut reader = BufReader::new(stdout);
+            let mut child_pid: Option<u32> = None;
+            let mut line = String::new();
+            loop {
+                line.clear();
+                let n = reader.read_line(&mut line).expect("read harness stdout");
+                if n == 0 {
+                    break;
+                }
+                if let Some(rest) = line.trim().strip_prefix("HARNESS_CHILD_PID=") {
+                    child_pid = rest.parse().ok();
+                    break;
+                }
+            }
+            let child_pid = child_pid.expect("harness must report its child pid");
+            let deadline = Instant::now() + Duration::from_secs(5);
+            while Instant::now() < deadline && !process_is_alive(child_pid) {
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            assert!(process_is_alive(child_pid), "child should be alive before crash");
+
+            // Hard kill the harness: no Drop, no graceful path.
+            let _ = Command::new("kill")
+                .args(["-9", &harness.id().to_string()])
+                .status();
+            let _ = harness.wait();
+            let deadline = Instant::now() + Duration::from_secs(8);
+            while Instant::now() < deadline && process_is_alive(child_pid) {
+                std::thread::sleep(Duration::from_millis(100));
+            }
+            assert!(
+                !process_is_alive(child_pid),
+                "child {child_pid} kept running after the app was killed"
+            );
+        }
     }
 }
 

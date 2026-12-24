@@ -23,6 +23,11 @@ create:
   consentBody: Anyone with the link can access your local app at %{target}. Only share apps you trust.
   consentConfirm: Create link
   consentCancel: Cancel
+  consentBodyRestricted: "Only the people you list can open your local app at %{target} after entering an email code from Cloudflare. Share the link only with them."
+  emailLabel: Restrict access by email (Cloudflare OTP)
+  emailPlaceholder: "alice@example.com, *@example.org"
+  emailHint: Enter email addresses or *@domain, separated by commas. Visitors enter a code sent by Cloudflare. Changing recipients needs a new link.
+  profileSavedRestricted: Profile saved. Starting it creates a new email-restricted link.
   profileNameLabel: Profile name
   profileNamePlaceholder: e.g. Client demo
   saveProfile: Save profile
@@ -40,13 +45,20 @@ active:
   verifying: Verifying
   pendingVerification: Pending verification
   live: Live
+  liveEmailRestricted: Live · Email restricted
   suspended: App not running
   reviewRequired: Review required
   configurationChanged: Configuration changed
   tokenNeeded: Token needed
+  renewalRequired: Renewal required
   failed: Failed
   stopped: Stopped
   retryVerify: Retry verification
+  viaAi: via AI
+  expiresIn: "Expires in %{min} min"
+  expiresSoon: Expires in under a minute
+  extend: Extend 1 hour
+  viaAiLabel: "via AI · %{integration} · %{expiry}"
 
 profiles:
   section: Saved profiles
@@ -65,6 +77,13 @@ profiles:
   namedDeleteCancel: Cancel
   namedTokenNeeded: Reconnect Cloudflare in Settings to run this domain.
   namedDeleteAction: Delete permanently
+  emailRestricted: Email restricted
+  emailListMissing: Email list missing. Open Settings, or save it again when your credential store is unlocked.
+  emailListsTitle: Saved email lists (stored in your keychain)
+  reenterAction: Re-enter emails
+  reenterTitle: Email addresses for %{name}
+  reenterBody: Enter the addresses or *@domain allowed to open this profile's links. They are stored only in your system keychain, never in files or diagnostics.
+  reenterConfirm: Save emails
 
 tray:
   open: Open Evofast Tunnel
@@ -72,6 +91,10 @@ tray:
   quit: Quit Evofast Tunnel
   tooltip: Evofast Tunnel
   tooltipActive: Evofast Tunnel · %{count} active
+  tooltipPaused: Evofast Tunnel · AI paused
+  tooltipApproval: Evofast Tunnel · waiting for your answer
+  aiManagement: Allow AI management
+  resumeAi: Resume AI publishing
 
 close:
   title: Evofast Tunnel is still running
@@ -81,6 +104,10 @@ close:
 footer:
   engineRunning: Engine running
   engineMissing: Engine unavailable
+  aiOff: AI off
+  aiEnabled: AI enabled
+  aiPaused: AI paused
+  activity: Activity
   quickNote: "Quick tunnel: for demos and short-lived links. Not for production traffic (200 concurrent requests, no SSE)."
 
 recovery:
@@ -129,3 +156,194 @@ settings:
   pendingNote: Waiting for DNS and the HTTPS certificate. Usually 15 minutes to a few hours after nameservers are set.
   configurationChangedNote: The Cloudflare ingress for this domain was changed outside Evofast Tunnel. Fix it in Cloudflare or delete the profile.
   createTokenUrl: https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=%5B%7B%22key%22%3A%22zone%22%2C%22type%22%3A%22read%22%7D%2C%7B%22key%22%3A%22dns%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22argotunnel%22%2C%22type%22%3A%22edit%22%7D%5D&accountId=*&zoneId=all&name=Evofast%20Tunnel
+
+ai:
+  section: AI requests
+  pairingTitle: "%{client} wants to connect"
+  pairingBody: It can publish local web apps as public quick tunnels for one hour, create a link per app, list and stop its own tunnels, and nothing else. You choose which apps it may publish.
+  pairingExpires: "Expires in %{sec} s"
+  allow: Allow
+  decline: Decline
+  approvalTitle: "%{integration} wants to publish %{target}"
+  approvalNew: "The app %{app} is not in this integration's allowed apps yet."
+  approvalIdentity: "A different app now owns %{target} (%{app}). Review before publishing."
+  approvalStopped: "You stopped this integration's tunnel for %{target} earlier. Publishing again needs your approval."
+  approvalRenewal: "The one-hour lease for %{target} ended. Publishing again starts a new lease."
+  allowOnce: Allow once
+  allowAlways: Always allow this app
+  renewalTitle: "%{integration} needs renewal for %{target}"
+  renewalBody: The one-hour lease ended and the tunnel stopped. Approve renewal to let the agent publish this app again.
+  approveRenewal: Approve renewal
+  declineRenewal: Decline
+
+settingsAi:
+  section: AI integrations
+  intro: Let an AI agent publish local web apps through this app while you stay in control.
+  management: Allow AI management
+  stateOn: On
+  stateOff: Off
+  statePaused: Paused
+  turnOn: Turn on
+  turnOff: Turn off
+  pausedNote: AI publishing is paused after Stop all. New agent requests are rejected until you resume.
+  resume: Resume AI publishing
+  offNote: AI management is off. Agent requests are rejected and AI tunnels are stopped. Pairings are kept.
+  pairingPermissions: "Default permission: selected apps only, quick public tunnels, one-hour lease per tunnel. No named tunnels, DNS, credentials, or other integrations' tunnels."
+  integrationsEmpty: No agent is connected yet. Use Connect another agent to add one.
+  integrationCreated: "Connected since %{date}"
+  lastActivity: "Last activity %{date}"
+  scopeLabel: Scope
+  scopeSelected: Selected apps
+  scopeAll: All eligible web apps
+  allowedApps: Allowed apps
+  allowedEmpty: No app is allowed yet. The agent's next request asks you first.
+  removeApp: Remove
+  revoke: Revoke
+  revoked: Revoked
+  activeCount: "%{count} active"
+  revokeTitle: Revoke %{name}?
+  revokeBody: Its tunnels stop, pending requests are cancelled, and its credential is removed from your keychain. Manual tunnels are not affected.
+  revokeConfirm: Revoke
+  revokeCancel: Cancel
+  connectTitle: Connect another agent
+  connectIntro: Copy this configuration into your MCP client, in user scope. Evofast Tunnel never edits client configuration files for you.
+  clientLabel: Client
+  clientClaudeCode: Claude Code
+  clientCursor: Cursor
+  clientClaudeDesktop: Claude Desktop
+  clientGeneric: Other MCP client
+  configLabel: Configuration for this computer
+  copyConfig: Copy configuration
+  copied: Copied
+  bridgeMissing: The MCP bridge executable was not found. Reinstall the app or restore the bridge binary.
+  testConnection: Test connection
+  testing: Testing connection…
+  testOk: Connection proved. The desktop app answered over native IPC.
+  testFailed: Connection failed. Open Evofast Tunnel first, then test again.
+  testHint: Test connection starts the bridge and proves it can reach this desktop app. It does not pair an agent by itself.
+
+activity:
+  title: Activity
+  empty: No AI activity yet.
+  clear: Clear history
+  clearTitle: Clear activity history?
+  clearBody: The last 100 actions are removed. Permissions, pairings, pause state, and tunnel expiry are kept.
+  clearConfirm: Clear history
+  clearCancel: Cancel
+  integrationEvofast: Evofast Tunnel
+  actionPairing: Pairing
+  actionApproval: Approval
+  actionAiManagement: AI management
+  actionPause: Pause
+  actionStopAll: Stop all
+  actionStop: Tunnel stopped
+  actionScope: Scope
+  actionScopeStop: Scope change
+  actionAllowedApp: Allowed apps
+  actionRevoke: Revoked
+  actionLeaseExpired: Lease expired
+  actionLeaseExtend: Lease extended
+  actionRenewal: Renewal
+  actionAutoStop: AI tunnels stopped
+  actionOperation: Operation
+  actionCredentialCleanup: Credential cleanup
+  actionCredentialCleanupError: Cleanup pending
+  resultOk: OK
+  resultDenied: Denied
+  resultInfo: Info
+  resultError: Failed
+  actionListPorts: List ports
+  actionListTunnels: List tunnels
+  actionCreateTunnel: Create tunnel
+  actionGetTunnelStatus: Tunnel status
+  actionStopTunnel: Stop tunnel
+
+general:
+  section: General
+  launchAtLogin: Launch at login
+  launchAtLoginNote: Takes effect the next time you sign in to this computer. No profile starts publishing automatically.
+  launchUnsupported: This build cannot register launch at login. Set it in your system settings.
+  closeToTray: Close button hides to tray
+  closeToTrayNote: Links stay active while the main window is hidden. Quit from the tray stops every tunnel.
+  theme: Theme
+  themeSystem: Follow system
+  themeLight: Light
+  themeDark: Dark
+  shortcut: Global shortcut
+  shortcutNone: Off
+  shortcutDefault: "mod+shift+t"
+  shortcutApply: Hold the keys
+  shortcutPlaceholder: "mod+shift+t"
+  shortcutConflict: That shortcut is already used by another app or the system. Choose another.
+  shortcutUnsupported: Global shortcuts are not available on this desktop.
+  shortcutNote: Opens Evofast Tunnel. Off by default.
+
+privacy:
+  section: Privacy and data
+  intro: Activity history, diagnostics and local data can be cleared separately. Clearing history never resets permissions, pause, or expiry.
+  logsTitle: Connector logs
+  logsSize: "%{kb} KB of 10240 KB used"
+  clearLogs: Clear diagnostic logs
+  clearLogsTitle: Clear diagnostic logs?
+  clearLogsBody: Stored connector output is removed. Running tunnels are not affected. Activity history stays.
+  clearLogsConfirm: Clear logs
+  clearLogsCancel: Cancel
+  logsCleared: Diagnostic logs cleared.
+  resetTitle: Reset local data
+  resetAction: Reset local data
+  resetBody: Stops every tunnel, revokes AI connections, removes saved Cloudflare credentials from your keychain, and clears profiles, preferences, activity history, and logs. Cloudflare DNS records and tunnels are kept. Recovery data for unfinished setups is kept and listed in Settings.
+  resetConfirm: Reset local data
+  resetCancel: Cancel
+  resetDone: Local data was reset to a fresh install.
+  resetOutstanding: "Local data was reset. %{count} recovery journal(s) were kept because they still describe Cloudflare resources."
+
+diagnostics:
+  section: About and diagnostics
+  appVersion: "App version: %{version}"
+  engineVersion: "Engine version: %{version}"
+  engineMissing: "Engine version: not found"
+  enginePath: "Engine path: %{path}"
+  checkUpdates: Check for updates
+  checking: Checking…
+  upToDate: Up to date.
+  updateFound: "Version %{version} is available. Open the release page to download it."
+  updateFailed: Could not check for updates. Check your connection and try again.
+  updateAuto: Check for updates automatically (at most once per day)
+  updateAutoNote: Notification only. Nothing is downloaded or installed without you.
+  dismissUpdate: Dismiss
+  licensesTitle: Open-source licenses
+  licensesBody: Evofast Tunnel is MIT-licensed. Its UI runs on Native Shell (Apache-2.0); Rust dependencies (serde, ureq, ring, keyring, libc) are MIT/Apache-2.0 or ISC. Full texts ship in the repository under THIRD_PARTY_NOTICES.md.
+  licensesEngine: The bundled cloudflared engine is distributed by Cloudflare under Apache-2.0; its license file sits next to the binary.
+  openRelease: Open release page
+  openHomepage: Open project page
+  logsTitle: Connector logs
+  copyDiagnostics: Copy diagnostics
+  copyDiagnosticsTitle: Diagnostics preview
+  copyDiagnosticsBody: Review what will be copied. It contains versions, counts, and redacted connector logs. No credentials, email lists, or personal paths.
+  copyAction: Copy
+  copyDone: Copied
+  closePreview: Close
+  restoreEngine: Restore bundled engine
+  restoreTitle: Restore bundled engine?
+  restoreBody: Stops running tunnels and replaces the engine executable with the pristine bundled copy. If the bundled copy is missing or damaged, download Evofast Tunnel again from the official release.
+  restoreConfirm: Restore engine
+  restoreUnavailable: The pristine bundled copy was not found. Download Evofast Tunnel again.
+  restoreDone: Bundled engine restored.
+  logs: Connector logs
+
+trayPopover:
+  title: Evofast Tunnel
+  activeCount: "%{count} active"
+  empty: No active tunnels
+  createLink: Create link
+  open: Open Evofast Tunnel
+  stopAll: Stop all tunnels
+  aiManagement: Allow AI management
+  copy: Copy
+  stop: Stop
+  copied: Copied
+  live: Live
+  liveEmailRestricted: Live · Email restricted
+  viaAi: "Live · AI"
+  more: "%{count} more"
+  settings: Settings

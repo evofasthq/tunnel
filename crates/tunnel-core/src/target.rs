@@ -200,8 +200,10 @@ mod platform {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(unix)]
 mod platform {
+    use std::fs;
+
     use crate::endpoint::{Endpoint, HostKind};
 
     /// One loopback-reachable listening socket and its owning process.
@@ -217,19 +219,271 @@ mod platform {
     #[derive(Debug, Clone, PartialEq, Eq)]
     pub struct TargetIdentity {
         pub pid: u32,
+        /// Process creation time in 100ns units; distinguishes a reused PID.
         pub creation_time: u64,
+        /// Full executable path of the owning process.
         pub image_path: String,
     }
 
-    /// Unix resolution is validated on the target platform in M0.8.
+    /// Linux: parses `/proc/net/tcp{,6}` for LISTEN sockets and maps each
+    /// socket inode to the process that holds it through `/proc/<pid>/fd`.
+    #[cfg(target_os = "linux")]
+    fn listeners_linux() -> Vec<Listener> {
+        use std::collections::HashMap;
+
+        fn socket_owners() -> HashMap<u64, u32> {
+            let mut owners = HashMap::new();
+            let Ok(proc) = fs::read_dir("/proc") else {
+                return owners;
+            };
+            for entry in proc.flatten() {
+                let Ok(pid) = entry.file_name().to_string_lossy().parse::<u32>() else {
+                    continue;
+                };
+                let Ok(fds) = fs::read_dir(entry.path().join("fd")) else {
+                    continue;
+                };
+                for fd in fds.flatten() {
+                    let Ok(target) = fs::read_link(fd.path()) else {
+                        continue;
+                    };
+                    let text = target.to_string_lossy();
+                    if let Some(rest) = text.strip_prefix("socket:[") {
+                        if let Some(inode) = rest.strip_suffix(']').and_then(|s| s.parse::<u64>().ok()) {
+                            owners.entry(inode).or_insert(pid);
+                        }
+                    }
+                }
+            }
+            owners
+        }
+
+        fn parse_table(path: &str, v6: bool, owners: &HashMap<u64, u32>, out: &mut Vec<Listener>) {
+            let Ok(text) = fs::read_to_string(path) else {
+                return;
+            };
+            for line in text.lines().skip(1) {
+                let cols: Vec<&str> = line.split_whitespace().collect();
+                if cols.len() < 10 {
+                    continue;
+                }
+                // State 0A = LISTEN.
+                if cols[3] != "0A" {
+                    continue;
+                }
+                let Some((addr, port_hex)) = cols[1].split_once(':') else {
+                    continue;
+                };
+                let Ok(port) = u16::from_str_radix(port_hex, 16) else {
+                    continue;
+                };
+                let Ok(inode) = cols[9].parse::<u64>() else {
+                    continue;
+                };
+                let Some(&pid) = owners.get(&inode) else {
+                    continue;
+                };
+                let (host, wildcard) = if v6 {
+                    // `/proc/net/tcp6` stores 32-bit words in host order.
+                    let all_zero = addr.bytes().all(|b| b == b'0');
+                    let loopback = addr == "00000000000000000000000001000000";
+                    if all_zero {
+                        (HostKind::V6, true)
+                    } else if loopback {
+                        (HostKind::V6, false)
+                    } else {
+                        continue;
+                    }
+                } else {
+                    // `/proc/net/tcp` stores the IPv4 address in host byte order.
+                    if addr == "00000000" {
+                        (HostKind::V4, true)
+                    } else if addr == "0100007F" {
+                        (HostKind::V4, false)
+                    } else {
+                        continue;
+                    }
+                };
+                out.push(Listener {
+                    host,
+                    port,
+                    wildcard,
+                    pid,
+                });
+            }
+        }
+
+        let owners = socket_owners();
+        let mut out = Vec::new();
+        parse_table("/proc/net/tcp", false, &owners, &mut out);
+        parse_table("/proc/net/tcp6", true, &owners, &mut out);
+        out
+    }
+
+    #[cfg(target_os = "linux")]
+    pub fn listeners() -> Vec<Listener> {
+        listeners_linux()
+    }
+
+    /// macOS: `lsof -nP -iTCP -sTCP:LISTEN -F pcn` lists `c` command, `p`
+    /// pid and `n` name per socket. Ports bound on loopback or wildcard are
+    /// kept; process identity comes from `ps` and the executable path.
+    #[cfg(target_os = "macos")]
+    pub fn listeners() -> Vec<Listener> {
+        let output = std::process::Command::new("lsof")
+            .args(["-nP", "-iTCP", "-sTCP:LISTEN", "-Fpcn"])
+            .output();
+        let Ok(output) = output else {
+            return Vec::new();
+        };
+        let text = String::from_utf8_lossy(&output.stdout);
+        let mut out = Vec::new();
+        let mut pid: u32 = 0;
+        for line in text.lines() {
+            if let Some(rest) = line.strip_prefix('p') {
+                pid = rest.parse().unwrap_or(0);
+            } else if let Some(name) = line.strip_prefix('n') {
+                // `127.0.0.1:5173`, `*:3000`, `[::1]:5173`, `*:5173`
+                let Some((host, port)) = name.rsplit_once(':') else {
+                    continue;
+                };
+                let Ok(port) = port.parse::<u16>() else { continue };
+                let (host_kind, wildcard) = match host {
+                    "127.0.0.1" => (HostKind::V4, false),
+                    "*" => (HostKind::V4, true),
+                    "[::1]" => (HostKind::V6, false),
+                    "[::]" => (HostKind::V6, true),
+                    "localhost" => (HostKind::V4, false),
+                    _ => continue,
+                };
+                out.push(Listener {
+                    host: host_kind,
+                    port,
+                    wildcard,
+                    pid,
+                });
+            }
+        }
+        out
+    }
+
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
     pub fn listeners() -> Vec<Listener> {
         Vec::new()
     }
 
-    pub fn identify(_pid: u32) -> Option<TargetIdentity> {
+    pub fn identify(pid: u32) -> Option<TargetIdentity> {
+        if pid == 0 {
+            return None;
+        }
+        image_path(pid).map(|image| TargetIdentity {
+            pid,
+            creation_time: creation_time(pid),
+            image_path: image,
+        })
+    }
+
+    #[cfg(target_os = "linux")]
+    fn image_path(pid: u32) -> Option<String> {
+        fs::read_link(format!("/proc/{pid}/exe"))
+            .ok()
+            .map(|p| p.to_string_lossy().into_owned())
+    }
+
+    #[cfg(target_os = "macos")]
+    fn image_path(pid: u32) -> Option<String> {
+        // `lsof -p <pid> -F n` lists open files including the executable; `ps`
+        // gives the command path directly.
+        let output = std::process::Command::new("ps")
+            .args(["-o", "comm=", "-p", &pid.to_string()])
+            .output()
+            .ok()?;
+        let path = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+        (!path.is_empty()).then_some(path)
+    }
+
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    fn image_path(_pid: u32) -> Option<String> {
         None
     }
 
+    #[cfg(target_os = "linux")]
+    fn creation_time(pid: u32) -> u64 {
+        // `/proc/<pid>/stat`: field 22 (starttime) in clock ticks since boot.
+        // It changes when a PID is reused, which is what identity needs.
+        let Ok(text) = fs::read_to_string(format!("/proc/{pid}/stat")) else {
+            return 0;
+        };
+        // The command field may contain spaces inside parentheses; find the
+        // last ')' and count fields after it.
+        let Some(close) = text.rfind(')') else {
+            return 0;
+        };
+        let rest = &text[close + 1..];
+        rest.split_whitespace()
+            .nth(19)
+            .and_then(|v| v.parse::<u64>().ok())
+            .unwrap_or(0)
+    }
+
+    #[cfg(target_os = "macos")]
+    fn creation_time(pid: u32) -> u64 {
+        let output = std::process::Command::new("ps")
+            .args(["-o", "lstart=", "-p", &pid.to_string()])
+            .output();
+        let Ok(output) = output else { return 0 };
+        let text = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+        // Seconds-resolution text; enough to distinguish a reused PID in
+        // practice (a new process on the same PID starts later).
+        let mut hash: u64 = 1469598103934665603;
+        for b in text.bytes() {
+            hash ^= b as u64;
+            hash = hash.wrapping_mul(1099511628211);
+        }
+        hash
+    }
+
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    fn creation_time(_pid: u32) -> u64 {
+        0
+    }
+
+    pub fn identify_endpoint(endpoint: &Endpoint) -> Option<TargetIdentity> {
+        let all = listeners();
+        let matching = all
+            .iter()
+            .filter(|l| l.host == endpoint.host && l.port == endpoint.port)
+            .min_by_key(|l| l.wildcard);
+        identify(matching?.pid)
+    }
+
+}
+
+#[cfg(not(any(windows, unix)))]
+mod platform {
+    use crate::endpoint::{Endpoint, HostKind};
+
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Listener {
+        pub host: HostKind,
+        pub port: u16,
+        pub wildcard: bool,
+        pub pid: u32,
+    }
+
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct TargetIdentity {
+        pub pid: u32,
+        pub creation_time: u64,
+        pub image_path: String,
+    }
+
+    pub fn listeners() -> Vec<Listener> {
+        Vec::new()
+    }
+    pub fn identify(_pid: u32) -> Option<TargetIdentity> {
+        None
+    }
     pub fn identify_endpoint(_endpoint: &Endpoint) -> Option<TargetIdentity> {
         None
     }

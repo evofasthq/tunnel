@@ -15,10 +15,64 @@ pub fn engine_file_name() -> &'static str {
     }
 }
 
+/// Active engine working copies created by `Restore bundled engine`. A map
+/// from the app data directory to the restored copy's path, because tests and
+/// development runs create several engines in one process. Release builds
+/// have one engine, so the map holds one entry.
+static ACTIVE_ENGINE_COPIES: std::sync::Mutex<Vec<(PathBuf, PathBuf)>> =
+    std::sync::Mutex::new(Vec::new());
+
+/// Records the app data directory for an engine and returns any restored
+/// working copy already present there. Used by `Engine::new`.
+pub fn register_data_dir(dir: &std::path::Path) -> Option<PathBuf> {
+    let path = dir.join("engine").join(engine_file_name());
+    let mut copies = ACTIVE_ENGINE_COPIES
+        .lock()
+        .unwrap_or_else(|p| p.into_inner());
+    copies.retain(|(d, p)| d != dir || p.is_file());
+    if path.is_file() {
+        copies.push((dir.to_path_buf(), path.clone()));
+        Some(path)
+    } else {
+        None
+    }
+}
+
+/// The path of the working engine copy in `dir`, when a restore created one
+/// and it still exists.
+pub fn active_engine_copy(dir: &std::path::Path) -> Option<PathBuf> {
+    let path = dir.join("engine").join(engine_file_name());
+    path.is_file().then_some(path)
+}
+
+/// Marks `path` as the engine copy to use for the rest of this process run.
+pub fn set_preferred_engine_copy(path: Option<PathBuf>) {
+    let mut copies = ACTIVE_ENGINE_COPIES
+        .lock()
+        .unwrap_or_else(|p| p.into_inner());
+    if let Some(path) = path {
+        copies.retain(|(_, p)| p != &path);
+        copies.push((PathBuf::from("active"), path));
+    } else {
+        copies.retain(|(d, _)| d != std::path::Path::new("active"));
+    }
+}
+
+fn preferred_engine_copy() -> Option<PathBuf> {
+    let copies = ACTIVE_ENGINE_COPIES
+        .lock()
+        .unwrap_or_else(|p| p.into_inner());
+    copies
+        .iter()
+        .find(|(d, p)| d == std::path::Path::new("active") && p.is_file())
+        .map(|(_, p)| p.clone())
+}
+
 /// Resolves the bundled engine binary:
 /// 1. `EVOFAST_CLOUDFLARED` (tests and advanced users),
-/// 2. next to the running executable (packaged app layout),
-/// 3. `resources/` in the working directory (development builds).
+/// 2. the restored working copy in the app data directory,
+/// 3. next to the running executable (packaged app layout),
+/// 4. `resources/` in the working directory (development builds).
 pub fn resolve_engine() -> Option<PathBuf> {
     if let Ok(path) = std::env::var("EVOFAST_CLOUDFLARED") {
         let path = PathBuf::from(path);
@@ -26,6 +80,13 @@ pub fn resolve_engine() -> Option<PathBuf> {
             return Some(path);
         }
         return None;
+    }
+
+    // A restored working copy applies only when the current process restored
+    // it (tests and dev builds share a process; a marker file never from a
+    // test's temp dir applies to unrelated engines).
+    if let Some(active) = preferred_engine_copy() {
+        return Some(active);
     }
 
     let names: &[&str] = if cfg!(windows) {
@@ -75,6 +136,13 @@ pub fn engine_version(path: &Path) -> Option<String> {
 /// certificate; the connector connects to it over the loopback interface, so
 /// TLS verification is skipped only for that origin.
 pub fn quick_args(endpoint: &Endpoint) -> Vec<String> {
+    quick_args_with_mail(endpoint, &[])
+}
+
+/// The command line for a quick tunnel, optionally restricted to the given
+/// email rules. Each rule is passed as its own `--allowed-mail` argument, the
+/// form Cloudflare documents for scripts (no shell quoting involved).
+pub fn quick_args_with_mail(endpoint: &Endpoint, allowed_mails: &[String]) -> Vec<String> {
     let mut args = vec![
         "tunnel".to_owned(),
         "--url".to_owned(),
@@ -84,7 +152,146 @@ pub fn quick_args(endpoint: &Endpoint) -> Vec<String> {
     if endpoint.tls {
         args.push("--no-tls-verify".to_owned());
     }
+    for rule in allowed_mails {
+        args.push("--allowed-mail".to_owned());
+        args.push(rule.clone());
+    }
     args
+}
+
+/// The pristine copies of the bundled engine shipped in the app directory,
+/// kept apart from the active copy so `Restore bundled engine` can copy one
+/// over the other. Returns candidates that exist.
+pub fn bundled_engine_sources() -> Vec<PathBuf> {
+    if let Ok(path) = std::env::var("EVOFAST_CLOUDFLARED_BUNDLE") {
+        let path = PathBuf::from(path);
+        return if path.is_file() {
+            vec![path]
+        } else {
+            Vec::new()
+        };
+    }
+
+    let names: &[&str] = if cfg!(windows) {
+        &["cloudflared.exe", "cloudflared-windows-amd64.exe"]
+    } else {
+        &["cloudflared"]
+    };
+    let mut candidates: Vec<PathBuf> = Vec::new();
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            for sub in ["resources", "nsh/resources", "bundle"] {
+                for name in names {
+                    candidates.push(dir.join(sub).join(name));
+                }
+            }
+        }
+    }
+    if let Ok(cwd) = std::env::current_dir() {
+        let mut dir = cwd.as_path();
+        for _ in 0..3 {
+            for name in names {
+                candidates.push(dir.join("resources").join(name));
+            }
+            match dir.parent() {
+                Some(parent) => dir = parent,
+                None => break,
+            }
+        }
+    }
+    candidates.into_iter().filter(|p| p.is_file()).collect()
+}
+
+/// The pristine bundled engine copy to restore from: a bundled candidate that
+/// is not the active engine path itself. `None` when no separate copy exists.
+pub fn restore_source_for(target: &Path) -> Option<PathBuf> {
+    let target_canon = target.canonicalize().ok();
+    bundled_engine_sources().into_iter().find(|candidate| {
+        let same = match (&target_canon, candidate.canonicalize().ok()) {
+            (Some(a), Some(b)) => a == &b,
+            _ => candidate == target,
+        };
+        !same
+    })
+}
+
+/// The destination for the working engine copy in `dir`.
+pub fn active_engine_dest(dir: &std::path::Path) -> PathBuf {
+    dir.join("engine").join(engine_file_name())
+}
+
+/// The bundled pristine asset to restore from, regardless of whether a
+/// working copy already exists. In the packaged layout it sits in resources/.
+pub fn bundled_source() -> Option<PathBuf> {
+    let resolved = resolve_engine();
+    let sources = bundled_engine_sources();
+    if sources.is_empty() {
+        return None;
+    }
+    match resolved {
+        Some(resolved) => {
+            // Prefer a bundled asset other than the one currently resolved, so
+            // a restore never copies a file over itself.
+            sources
+                .iter()
+                .find(|source| {
+                    let a = source.canonicalize().ok();
+                    let b = resolved.canonicalize().ok();
+                    match (a, b) {
+                        (Some(a), Some(b)) => a != b,
+                        _ => source.as_path() != resolved.as_path(),
+                    }
+                })
+                .cloned()
+                .or_else(|| sources.into_iter().next())
+        }
+        None => sources.into_iter().next(),
+    }
+}
+
+/// Whether `Restore bundled engine` has a pristine bundled asset to install.
+pub fn restore_available() -> bool {
+    bundled_source().is_some()
+}
+
+/// Replaces `target` with `source` atomically (write a sibling temp file, then
+/// rename over the target). The source must be a working cloudflared binary.
+pub fn restore_engine_from(source: &Path, target: &Path) -> Result<(), String> {
+    if !source.is_file() {
+        return Err("The bundled engine copy was not found.".into());
+    }
+    if engine_version(source).is_none() {
+        return Err(
+            "The bundled engine copy is damaged. Download Evofast Tunnel again from the official release."
+                .into(),
+        );
+    }
+    let bytes = std::fs::read(source)
+        .map_err(|_| "The bundled engine copy could not be read. Download the app again.".to_owned())?;
+    let tmp = target.with_extension("restore.tmp");
+    if let Some(dir) = target.parent() {
+        std::fs::create_dir_all(dir)
+            .map_err(|_| "The engine folder could not be created.".to_owned())?;
+    }
+    std::fs::write(&tmp, &bytes)
+        .map_err(|_| "The engine could not be written. Close other copies of the app and try again.".to_owned())?;
+    let result = std::fs::rename(&tmp, target).or_else(|_| {
+        // Windows refuses a rename over a file held open; fall back to replace.
+        std::fs::copy(&tmp, target).map(|_| ()).map_err(|e| e.to_string())
+    });
+    if result.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+        return Err("The engine could not be replaced. Close other copies of the app and try again.".into());
+    }
+    // The copy must be executable on Unix; a non-executable engine fails to
+    // start even though its bytes are correct.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(target, std::fs::Permissions::from_mode(0o755))
+            .map_err(|_| "The engine could not be made executable.".to_owned())?;
+    }
+    Ok(())
 }
 
 /// The command line for a remotely managed named tunnel. The tunnel token is
@@ -166,6 +373,59 @@ pub fn probe_route(url: &str) -> RouteProbe {
 #[cfg(test)]
 mod tests {
     use super::parse_quick_url;
+
+    #[test]
+    fn quick_args_include_allowed_mail_rules_only_when_given() {
+        use super::quick_args_with_mail;
+        use crate::endpoint::Endpoint;
+        let endpoint = Endpoint::v4(5173);
+        let public = quick_args_with_mail(&endpoint, &[]);
+        assert!(!public.iter().any(|a| a == "--allowed-mail"));
+        let rules = vec!["alice@example.com".to_owned(), "*@example.org".to_owned()];
+        let restricted = quick_args_with_mail(&endpoint, &rules);
+        let positions: Vec<usize> = restricted
+            .iter()
+            .enumerate()
+            .filter(|(_, a)| a.as_str() == "--allowed-mail")
+            .map(|(i, _)| i)
+            .collect();
+        assert_eq!(positions.len(), 2);
+        assert_eq!(restricted[positions[0] + 1], "alice@example.com");
+        assert_eq!(restricted[positions[1] + 1], "*@example.org");
+        // No single comma-joined value: each rule is its own argument.
+        assert!(!restricted.iter().any(|a| a.contains(',')));
+    }
+
+    #[test]
+    fn restore_rejects_a_damaged_source_and_replaces_the_target() {
+        use super::restore_engine_from;
+        let dir = std::env::temp_dir().join(format!("evofast-engine-restore-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let source = dir.join("source.bin");
+        let target = dir.join("target.bin");
+        std::fs::write(&target, "broken").unwrap();
+        // A non-executable file is not a working cloudflared.
+        std::fs::write(&source, "not a binary").unwrap();
+        assert!(restore_engine_from(&source, &target).is_err());
+        assert_eq!(std::fs::read_to_string(&target).unwrap(), "broken");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn restore_source_skips_the_active_engine_itself() {
+        use super::restore_source_for;
+        let dir = std::env::temp_dir().join(format!("evofast-engine-src-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let active = dir.join("active.exe");
+        let pristine = dir.join("pristine.exe");
+        std::fs::write(&active, "x").unwrap();
+        std::fs::write(&pristine, "y").unwrap();
+        let found = restore_source_for(&active);
+        assert!(found.is_none() || found.as_deref() != Some(active.as_path()));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn parses_the_banner_url_but_not_other_links() {

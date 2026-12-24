@@ -13,6 +13,12 @@ path = "src/main.rs"
 [dependencies]
 serde_json = "1"
 
+[dev-dependencies]
+tunnel-core = { path = "../tunnel-core" }
+
+[target."cfg(unix)".dependencies]
+keyring = { version = "3.6.3", default-features = false, features = ["apple-native", "sync-secret-service", "crypto-rust"] }
+
 [target."cfg(windows)".dependencies]
 windows-sys = { version = "0.101.0", features = [
   "Win32_Foundation",
@@ -20,4 +26,8 @@ windows-sys = { version = "0.101.0", features = [
   "Win32_Storage_FileSystem",
   "Win32_System_IO",
   "Win32_Security",
+  "Win32_Security_Credentials",
+  "Win32_System_Diagnostics_ToolHelp",
+  "Win32_System_Threading",
 ] }
+

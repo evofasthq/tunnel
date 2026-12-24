@@ -82,7 +82,107 @@ mod platform {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(unix)]
+mod platform {
+    use std::process::Command;
+
+    /// Shows a native hidden-answer dialog through the desktop's own tool:
+    /// `osascript` on macOS, `zenity` or `kdialog` on Linux. The secret is
+    /// read from the tool's standard output into Rust memory only.
+    pub fn prompt_secret(title: &str, message: &str) -> Result<Option<String>, String> {
+        #[cfg(target_os = "macos")]
+        {
+            let script = format!(
+                "display dialog \"{}\" with title \"{}\" default answer \"\" with hidden answer buttons {{\"Cancel\", \"OK\"}} default button \"OK\" cancel button \"Cancel\"",
+                escape_for_applescript(message),
+                escape_for_applescript(title),
+            );
+            return run_dialog(
+                Command::new("osascript").args(["-e", &script]),
+            );
+        }
+        #[cfg(target_os = "linux")]
+        {
+            let title_arg = format!("--title={title}");
+            let text_arg = format!("--text={message}");
+            if let Some(result) = try_dialog(
+                Command::new("zenity").args(["--password", &title_arg, &text_arg]),
+            ) {
+                return result;
+            }
+            if let Some(result) = try_dialog(
+                Command::new("kdialog").args(["--password", &format!("{message} ({title})")]),
+            ) {
+                return result;
+            }
+            return Err("No native credential dialog is available. Install zenity or kdialog, or connect Cloudflare from a desktop session.".into());
+        }
+        #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+        {
+            let _ = (title, message);
+            Err("native credential dialog is not implemented on this target yet".into())
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    fn escape_for_applescript(text: &str) -> String {
+        text.replace('\\', "\\\\").replace('"', "\\\"")
+    }
+
+    #[cfg(target_os = "linux")]
+    fn try_dialog(command: &mut Command) -> Option<Result<Option<String>, String>> {
+        // `zenity`/`kdialog` missing: try the next tool. Present but failed:
+        // treat cancellation (exit 1) as cancel and other exits as errors.
+        if command.get_program().is_empty() {
+            return None;
+        }
+        let program = command.get_program().to_string_lossy().into_owned();
+        match command.output() {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+            Err(e) => Some(Err(format!("could not show {program}: {e}"))),
+            Ok(output) => Some(interpret(output.status.code(), &output.stdout)),
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    fn run_dialog(command: &mut Command) -> Result<Option<String>, String> {
+        let output = command
+            .output()
+            .map_err(|e| format!("could not show the macOS credential dialog: {e}"))?;
+        // osascript prints `button returned:OK, text returned:<secret>` on
+        // success, and exits non-zero with "User canceled" when cancelled.
+        if output.status.success() {
+            let text = String::from_utf8_lossy(&output.stdout);
+            let secret = text
+                .split("text returned:")
+                .nth(1)
+                .unwrap_or("")
+                .trim()
+                .to_owned();
+            return Ok(if secret.is_empty() { None } else { Some(secret) });
+        }
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        if stderr.contains("User canceled") || stderr.contains("-128") {
+            Ok(None)
+        } else {
+            Err("The credential dialog could not be shown.".into())
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    fn interpret(code: Option<i32>, stdout: &[u8]) -> Result<Option<String>, String> {
+        match code {
+            Some(0) => {
+                let secret = String::from_utf8_lossy(stdout).trim().to_owned();
+                Ok(if secret.is_empty() { None } else { Some(secret) })
+            }
+            Some(1) => Ok(None),
+            _ => Err("The credential dialog was closed before a token was entered.".into()),
+        }
+    }
+}
+
+#[cfg(not(any(windows, unix)))]
 mod platform {
     pub fn prompt_secret(_title: &str, _message: &str) -> Result<Option<String>, String> {
         Err("native credential dialog is not implemented on this target yet".into())

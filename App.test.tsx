@@ -57,3 +57,57 @@ test("opens Settings with the Cloudflare connection state and no custom domain f
   expect(app.texts()).not.toContain("Custom domain");
   expect(app.windowIds()).toContain("settings");
 });
+
+test("shows AI status, settings integrations, and the connect-an-agent guide", async () => {
+  const app = await open("./App.tsx", { platform: "windows" });
+  // Fresh install: AI management is off and the footer says so.
+  expect(app.texts().some((line) => line.includes("AI off"))).toBe(true);
+  await app.press("id:open-activity");
+  await app.waitFor("AI integrations");
+  expect(app.texts()).toContain("Allow AI management");
+  expect(app.texts()).toContain("No agent is connected yet. Use Connect another agent to add one.");
+  expect(app.texts()).toContain("Connect another agent");
+  expect(app.texts()).toContain("Activity");
+  expect(app.texts()).toContain("No AI activity yet.");
+
+  // The guided setup shows a configuration for this computer, not edits.
+  await app.press("Connect another agent");
+  await app.waitFor("Configuration for this computer");
+  expect(app.texts()).toContain("Test connection");
+  expect(app.texts()).toContain("Copy configuration");
+});
+
+test("offers email-restricted links and explains the missing list instead of going public", async () => {
+  const app = await open("./App.tsx", { platform: "windows" });
+  // Turn on the restriction and check the field appears with the hint.
+  await app.press("Restrict access by email (Cloudflare OTP)");
+  await app.waitFor("Enter email addresses or *@domain, separated by commas. Visitors enter a code sent by Cloudflare. Changing recipients needs a new link.");
+  // An empty list while restricted is refused with an actionable error, not a
+  // silent public link.
+  await app.type("id:target", "59999");
+  await app.press("id:create-manual");
+  await app.waitFor("Enter at least one email address or *@domain for the people who may open this link.");
+});
+
+test("shows General, Privacy and About sections in Settings", async () => {
+  const app = await open("./App.tsx", { platform: "windows" });
+  await app.press("id:open-settings");
+  await app.waitFor("General");
+  expect(app.texts()).toContain("Launch at login");
+  expect(app.texts()).toContain("Close button hides to tray");
+  expect(app.texts()).toContain("Theme");
+  expect(app.texts()).toContain("Global shortcut");
+  expect(app.texts()).toContain("Privacy and data");
+  expect(app.texts()).toContain("Reset local data");
+  expect(app.texts()).toContain("About and diagnostics");
+  expect(app.texts()).toContain("Check for updates");
+  expect(app.texts()).toContain("Restore bundled engine");
+  expect(app.texts().some((line) => line.includes("Open-source licenses"))).toBe(true);
+  expect(app.texts().some((line) => line.includes("MIT-licensed"))).toBe(true);
+
+  // Diagnostics preview shows the redacted report before copying.
+  await app.press("Copy diagnostics");
+  await app.waitFor("Diagnostics preview");
+  expect(app.texts().some((line) => line.includes("Evofast Tunnel diagnostics"))).toBe(true);
+  expect(app.texts().some((line) => line.includes("App version:"))).toBe(true);
+});

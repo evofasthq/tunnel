@@ -58,7 +58,59 @@ Belum: named tunnel, MCP end-to-end, email restriction, packaging, macOS/Linux.
 | Pending verification + Retry verification | selesai | phase + UI |
 | Live named (DNS/cert/connector Cloudflare nyata) | ditunda | butuh akun Cloudflare terkontrol |
 
-Belum: MCP end-to-end, email restriction, packaging, macOS/Linux.
+Belum: email restriction, packaging, macOS/Linux.
+
+## Status M4 (0.4.0-beta, Windows)
+
+| Fitur | Status | Bukti |
+|---|---|---|
+| AI integrations (toggle, scope, allowed apps, revoke) | selesai | `ai_contract.rs`, UI Settings |
+| Pairing agent lewat GUI + keychain credential | selesai | bridge e2e test, `ai_contract` |
+| MCP stdio lima tool + error domain | selesai | `crates/mcp-bridge/tests/bridge.rs` |
+| Approval target (Allow once/always/Decline) | selesai | `ai_contract` lifecycle test |
+| Lease 1 jam, Renewal required, Extend | selesai | `ai_contract` lease test |
+| Emergency stop, Stop all pause, Resume | selesai | `ai_contract` tests |
+| Audit lokal 100 entri / 7 hari + Clear history | selesai | `ai_contract` audit test + UI |
+| Connect another agent (config, Copy, Test connection) | selesai | UI test + bridge `--self-test` |
+| Cancellation eksplisit (`notifications/cancelled`) | selesai | bridge handler + core `cancel_ai_call` |
+
+Belum: packaging, macOS/Linux, live cloudflared AI tunnel test.
+
+## Status M5 (0.5.0-beta, Windows)
+
+| Fitur | Status | Bukti |
+|---|---|---|
+| Email restriction (`--allowed-mail`, validasi 100 rule/320 byte, wildcard `*@domain`) | selesai | `mail` unit tests, live restricted test |
+| Tidak ada silent downgrade (public vs restricted mix, list hilang) | selesai | `mail_restriction.rs`, core conflict test |
+| Saved profile restricted: intent di JSON, daftar hanya di keychain | selesai | core + `mail_restriction` test |
+| Connector logs redaksi + rotasi 2 MB + cap 10 MB | selesai | `logs` unit tests |
+| Diagnostics preview + Copy + Clear logs | selesai | unit + UI test |
+| Restore bundled engine (working copy di data dir) | selesai | `engine_restore.rs` |
+| Check for updates (manual + opt-in 24 jam, notifikasi saja) | selesai | UI Settings + banner |
+| Reset local data (urutan spec; journal dipertahankan) | selesai | core + `mail_restriction` test |
+| General: launch at login, close to tray, theme, global shortcut | selesai | UI Settings |
+| Tray popover ringkas + AI switch | selesai | `App.tsx` `TrayPopover` |
+| Packaging artifact Windows + CI release | belum | `nsh package --target windows` butuh >300s di mesin ini |
+
+## Status M6 (1.0.0-rc.1)
+
+| Fitur | Status | Bukti |
+|---|---|---|
+| Unix supervision (process group + lifeline guard, PDEATHSIG) | selesai (Linux) | `supervisor` crash-containment test di WSL |
+| Unix target identity (Linux `/proc`, macOS `lsof`/`ps`) | selesai (Linux); macOS belum diuji | core tests Linux |
+| Unix keychain (Secret Service / Keychain) | selesai (kode); diuji dengan test store di headless Linux | `keyring` integration; Windows Credential Manager test |
+| Unix IPC (Unix domain socket, 0700/0600) | selesai | bridge integration tests di Linux |
+| Unix credential prompt (`osascript`, `zenity`/`kdialog`) | selesai (kode); belum diuji di desktop nyata | - |
+| Update check feed GitHub Releases (stable/beta, drafts diabaikan) | selesai | unit test server lokal |
+| Packaging Windows: folder, zip, installer Inno Setup, checksum | selesai | `.nsh/out-pkg/` (tunnel.zip 41.7 MB, tunnel-setup.exe 18.2 MB) |
+| Sidecar di package (`resources/cloudflared.exe`, `evofast-tunnel-mcp.exe`) | selesai | zip listing + packaged smoke test |
+| Packaged smoke test (launch, engine seed, bridge self-test) | selesai | app data `engine/cloudflared.exe` + "Connection to Evofast Tunnel succeeded" |
+| CI workflow (Windows/Ubuntu/macOS, rust + app) | selesai (file); belum dijalankan di GitHub | `.github/workflows/ci.yml` |
+| Release workflow (build 3 OS, attestation, GitHub release) | selesai (file); belum dijalankan | `.github/workflows/release.yml` |
+| LICENSE (MIT) + THIRD_PARTY_NOTICES | selesai | root files + Settings About section |
+| macOS packaged build + smoke | belum | butuh mesin macOS |
+| Linux packaged app (`nsh package --target linux`) + GUI smoke | belum | WSL tanpa GTK 4 dev/xvfb |
+| Live named tunnel test, manual desktop QA | belum | release terkontrol |
 
 ## Raw sources (spec: source of truth)
 

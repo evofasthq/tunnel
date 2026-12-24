@@ -1,8 +1,8 @@
 {
   "name": "tunnel",
   "id": "net.evofast.tunnel",
-  "version": "1.0.0",
-  "build": 1,
+  "version": "1.0.0-rc.1",
+  "build": 6,
   "dependencies": {
     "tunnel-native": {
       "path": "ext/tunnel-native"

@@ -1,75 +1,42 @@
-# tunnel
+# Evofast Tunnel
 
-A TSX app extended with Rust. `App.tsx` is the app (split it into modules under `src/` as it grows), and its Rust lives
-in `ext/`: `ext/tunnel-native` is an [nshm](https://nsh.dev/docs/nshm) of the app's own, listed in `nsh.json` `"dependencies"` by
-path, whose `#[native_module("tunnel-native")]` exports a component (`Badge`), a module (`Format`) and a class
-(`Counter`) that `App.tsx` imports from `tunnel-native`.
+A native desktop app that publishes local web apps through Cloudflare Tunnel — quick tunnels without an account, or stable named tunnels on your own Cloudflare domain — and lets AI agents (Claude Code, Cursor, Codex, any MCP client) open and manage quick tunnels under visible, revocable user control.
 
-```text
-App.tsx              the entry
-src/                 the app's TSX modules
-ext/                 the app's Rust: one nshm crate per directory
-└── tunnel-native/
-    ├── Cargo.toml
-    └── src/lib.rs
-nsh.json             "dependencies": { "tunnel-native": { "path": "ext/tunnel-native" } }
-```
+- **Rust core** (`crates/tunnel-core`): supervision, target identity, keychain secrets, discovery, bundled `cloudflared` engine, Cloudflare provisioning, AI authorization, IPC.
+- **MCP bridge** (`crates/mcp-bridge`): stdio MCP server, five approved tools, pairing over the desktop app's native IPC.
+- **Desktop UI** (`App.tsx`, `Settings.tsx`, `AI.tsx`, `ext/tunnel-native`): Native Shell (NSH) TSX + a thin Rust binding.
 
-Add another crate with `cargo new --lib ext/<name>` and `nsh add --path ext/<name>`.
+## Status
+
+`1.0.0-rc.1` — Windows x64 packaged (installer + portable zip), Linux and macOS Rust core implemented and tested on Linux; macOS needs a Mac to package and smoke test. See `docs/index.md` for the full milestone status and `docs/log.md` for the chronological record.
+
+## Development
+
+Requirements: Rust stable, Node 24, [NSH 0.10.1](https://nsh.dev/docs/installation), and the platform build tools NSH lists (Windows: Visual Studio Build Tools + LLVM; Linux: GTK 4.14+, WebKitGTK 6.0, clang).
 
 ```sh
-nsh run                      # this machine's backend; --target ios, android, web, macos, linux, windows or gpui
-nsh check                    # type checks App.tsx against the declarations generated from it
-nsh test                     # App.test.tsx, headless (cargo test in ext/<crate> for the Rust); --target to run it on a platform
-nsh package --target web     # or ios, android, macos, linux, windows
+node scripts/fetch-cloudflared.mjs    # downloads and verifies the pinned cloudflared for this OS/arch
+nsh check                             # cargo check + TypeScript type check
+nsh test                              # Rust tests + headless UI tests
+nsh build                             # bundle the app
+node scripts/package.mjs              # packaged app + sidecar binaries + installer/archive + SHA256SUMS.txt
 ```
 
-`nsh` describes the crate's exports with a small program of the crate and builds the app's hosts with it linked in.
-TSX edits are hot updates; Rust edits rebuild and restart the app. The first build writes the crate's TypeScript declarations into
-`.nsh/types/tunnel-native.d.ts`, doc comments included.
+Development builds use separate data (`<data dir>-dev`), IPC (`evofast-tunnel-dev`) and keychain (`evofast-tunnel-dev`) names, so they never touch an installed release.
 
-A function or a member runs the way its Rust signature says: one that is not `async` runs inside the TSX call and
-returns its value (`Format.times(2)`, `counter.count`); an `async fn` returns a Promise and runs as a task with NSH's
-services; a module function taking `cx: &mut ModuleCx` reaches the platform in order with the UI and returns a Promise.
-Register more in `ext/tunnel-native/src/lib.rs` with `registry.register::<…>()` (components), `registry.module::<…>()` and
-`registry.class::<…>()`.
+On headless Linux (CI, WSL without a keyring daemon) run Rust tests with `EVOFAST_TUNNEL_TEST_SECRETS=memory`; the in-memory store exists only in debug builds and is never used by a release build.
 
-The `nsh` commands build the app's hosts with the nshm linked in, from the NSH crates its `Cargo.toml` depends on: crates.io's at the version of the
-`nsh` you run (keep the `nsh-*` dependencies at that version when you upgrade `nsh`), or an NSH checkout's by path.
+## Security and privacy
 
-## A title bar of your own
+- No telemetry, no analytics, no Evofast backend. The only outbound calls are to the local app, Cloudflare (API, DNS/TLS, connector), and — when you ask for an update check — the public GitHub release feed.
+- Credentials live only in the OS keychain (Windows Credential Manager, macOS Keychain, Linux Secret Service). There is no plaintext fallback.
+- Email-restricted quick tunnels use Cloudflare's `--allowed-mail` OTP gate; the recipient list is stored only in the keychain and never enters logs, audit, or diagnostics.
+- AI tools are limited to quick tunnels, scoped per integration, with approvals, one-hour leases, and an emergency stop in the tray.
 
-The window keeps the system's title bar. To draw your own in its place (the window's background up to its top edge,
-your controls beside the window's), hide the system's and lay out a `TitleBar` row at the top: it moves the window
-and keeps its content clear of the window controls where it meets them, so a bar over each pane of a split view only
-steps aside on the pane at the window's edge.
+## Distribution
 
-```tsx
-import { mount, Text, View } from "nsh";
-import { TitleBar } from "nsh/base";
-import { Window } from "nsh/desktop";
+Windows installer (`tunnel-setup.exe`, Inno Setup 6) and portable zip are unsigned; macOS builds are ad-hoc signed without notarization (beta); Linux ships a `.tar.gz`. No paid certificates — see the download page for what each OS will warn about. Releases are built by GitHub Actions with build provenance attestations.
 
-mount(() => (
-  <Window id="main" titleBar={{ style: "hidden" }}>
-    <View class="flex-1">
-      <TitleBar class="h-11 border-b border-border">
-        <Text class="px-3 font-semibold">tunnel</Text>
-      </TitleBar>
-    </View>
-  </Window>
-));
-```
+## License
 
-Its own padding goes on a view inside it; see [TitleBar](https://nsh.dev/elements/title-bar).
-
-NSH-generated files stay in `.nsh/`: runner sources in `.nsh/rust/` and default packages in `.nsh/out/`.
-Cargo keeps its normal `target/` directory and respects your existing `CARGO_TARGET_DIR`.
-
-We recommend building with [huacnlee/cargo](https://github.com/huacnlee/cargo), the Cargo NSH is developed with: a
-drop-in fork that builds each dependency once for all your projects and Git worktrees and keeps its build directory
-under a size limit on its own, with nothing to configure. It builds under `~/.cargo/targets/` and still puts the
-binaries in `target/`; it replaces `~/.cargo/bin/cargo`, and its README says how to put rustup's back.
-
-```sh
-curl -fsSL https://huacnlee.github.io/cargo/install.sh | sh     # Windows: irm https://huacnlee.github.io/cargo/install.ps1 | iex
-```
+MIT (`LICENSE`). Third-party components are listed in `THIRD_PARTY_NOTICES.md`.

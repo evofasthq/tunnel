@@ -114,6 +114,12 @@ struct Probe {
     title: Option<String>,
 }
 
+/// Probes a loopback endpoint as HTTP, then HTTPS. Returns the endpoint with
+/// the scheme that answered as a web app.
+pub fn probe_web(endpoint: Endpoint) -> Option<Endpoint> {
+    probe_endpoint(&endpoint).map(|probe| probe.endpoint)
+}
+
 fn probe_endpoint(endpoint: &Endpoint) -> Option<Probe> {
     if let Some(probe) = probe_scheme(endpoint, false) {
         return Some(probe);
