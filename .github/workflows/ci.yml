@@ -33,7 +33,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libgtk-4-dev libwebkitgtk-6.0-dev clang
+          sudo apt-get install -y libgtk-4-dev libwebkitgtk-6.0-dev libdbus-1-dev libsecret-1-dev pkg-config clang
 
       - name: Fetch pinned cloudflared for this runner
         run: node scripts/fetch-cloudflared.mjs
@@ -76,7 +76,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libgtk-4-dev libwebkitgtk-6.0-dev clang xvfb
+          sudo apt-get install -y libgtk-4-dev libwebkitgtk-6.0-dev libdbus-1-dev libsecret-1-dev pkg-config clang xvfb
 
       - uses: native-shell/setup-nsh@v1
         with:
@@ -84,6 +84,9 @@ jobs:
 
       - name: Fetch pinned cloudflared for this runner
         run: node scripts/fetch-cloudflared.mjs
+
+      - name: Build the MCP bridge (used by the connect-agent guide and tests)
+        run: cargo build --release --manifest-path crates/mcp-bridge/Cargo.toml
 
       - name: Check and test
         env:

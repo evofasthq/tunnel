@@ -16,6 +16,7 @@ Requirements: Rust stable, Node 24, [NSH 0.10.1](https://nsh.dev/docs/installati
 
 ```sh
 node scripts/fetch-cloudflared.mjs    # downloads and verifies the pinned cloudflared for this OS/arch
+cargo build --release --manifest-path crates/mcp-bridge/Cargo.toml  # the connect-agent guide and its test need the bridge binary
 nsh check                             # cargo check + TypeScript type check
 nsh test                              # Rust tests + headless UI tests
 nsh build                             # bundle the app
