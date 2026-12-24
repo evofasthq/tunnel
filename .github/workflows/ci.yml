@@ -8,56 +8,15 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  rust:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest, ubuntu-24.04, macos-latest]
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: dtolnay/rust-toolchain@stable
-
-      - uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            crates/tunnel-core/target
-            crates/mcp-bridge/target
-          key: ${{ runner.os }}-cargo-${{ hashFiles('crates/*/Cargo.lock') }}
-
-      - name: Install Linux build libraries
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libgtk-4-dev libwebkitgtk-6.0-dev libdbus-1-dev libsecret-1-dev pkg-config clang
-
-      - name: Fetch pinned cloudflared for this runner
-        run: node scripts/fetch-cloudflared.mjs
-
-      - name: Check
-        run: |
-          cargo check --manifest-path crates/tunnel-core/Cargo.toml --all-targets
-          cargo check --manifest-path crates/mcp-bridge/Cargo.toml --all-targets
-
-      - name: Test tunnel-core
-        env:
-          # Headless Linux runners have no desktop keyring; the debug-only test
-          # store keeps keychain-dependent tests meaningful there. Release
-          # builds never use it.
-          EVOFAST_TUNNEL_TEST_SECRETS: ${{ runner.os == 'Linux' && 'memory' || '' }}
-        run: cargo test --manifest-path crates/tunnel-core/Cargo.toml
-
-      - name: Test mcp-bridge
-        run: cargo test --manifest-path crates/mcp-bridge/Cargo.toml
-
-      - name: Build bridge release binary
-        run: cargo build --release --manifest-path crates/mcp-bridge/Cargo.toml
-
-  app:
+  # One job per OS: the free org plan runs only one macOS job at a time, and
+  # the app build needs the bridge binary and cloudflared that the Rust steps
+  # already build. Keeping them together also avoids rebuilding the same cache.
+  build:
     strategy:
       fail-fast: false
       matrix:
@@ -85,10 +44,27 @@ jobs:
       - name: Fetch pinned cloudflared for this runner
         run: node scripts/fetch-cloudflared.mjs
 
+      - name: Check Rust crates
+        run: |
+          cargo check --manifest-path crates/tunnel-core/Cargo.toml --all-targets
+          cargo check --manifest-path crates/mcp-bridge/Cargo.toml --all-targets
+
+      - name: Test tunnel-core
+        env:
+          # Headless Linux runners have no desktop keyring; the debug-only test
+          # store keeps keychain-dependent tests meaningful there. Release
+          # builds never use it.
+          EVOFAST_TUNNEL_TEST_SECRETS: ${{ runner.os == 'Linux' && 'memory' || '' }}
+        run: cargo test --manifest-path crates/tunnel-core/Cargo.toml
+
+      - name: Test mcp-bridge
+        run: cargo test --manifest-path crates/mcp-bridge/Cargo.toml
+
       - name: Build the MCP bridge (used by the connect-agent guide and tests)
         run: cargo build --release --manifest-path crates/mcp-bridge/Cargo.toml
 
-      - name: Check and test
+      - name: Check and test the app
+        shell: bash
         env:
           EVOFAST_TUNNEL_TEST_SECRETS: ${{ runner.os == 'Linux' && 'memory' || '' }}
         run: |
@@ -98,7 +74,6 @@ jobs:
           else
             nsh test
           fi
-        shell: bash
 
       - name: Build
         run: nsh build
